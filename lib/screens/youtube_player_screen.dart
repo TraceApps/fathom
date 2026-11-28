@@ -1441,7 +1441,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         theaterActive: widget.theaterActive,
         onNext: widget.onNext == null ? null : _goNext,
         onSpeed: _showSpeedMenu,
-        onAudio: boostDialogueSupported ? _showAudioMenu : null,
+        onAudio: _showAudioMenu,
         onSleepTimer: () => showSleepTimerSheet(context,
             endOfItemLabel: AppLocalizations.of(context).sleepTimerEndOfVideo),
         onQuality: _qualities.isNotEmpty ? _showQualityMenu : null,

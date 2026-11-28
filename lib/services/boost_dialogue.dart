@@ -4,7 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
-/// Boost Dialogue for the mpv players on the desktop: the night-mode chain the
+/// Boost Dialogue for the mpv players on the desktop (on Windows through the
+/// full libmpv the build bundles, windows/libmpv.env): the night-mode chain the
 /// ExoPlayer backend runs natively (android/.../DialogueBoost.kt), kept
 /// identical so both players sound alike (Android's mpv is below):
 ///
@@ -26,12 +27,6 @@ const boostDialogueFilter = '@fathomboost:lavfi=['
     'acompressor=threshold=0.0316:ratio=3:attack=10:release=200'
     ':makeup=3.16:knee=2.82843:link=maximum,'
     'alimiter=limit=0.891:attack=5:release=50:level=disabled]';
-
-/// Where Boost Dialogue can work. Windows can't: the libmpv media_kit ships
-/// there has no compressor or limiter in its ffmpeg, and Windows has no
-/// per-app audio effects to use instead. Hidden there rather than offered as
-/// a switch that does nothing.
-bool get boostDialogueSupported => !Platform.isWindows;
 
 /// Turns Boost Dialogue on or off on a media_kit [player].
 ///

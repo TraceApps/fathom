@@ -1,0 +1,85 @@
+name: libmpv update check
+
+# The Windows build bundles a pinned libmpv (windows/libmpv.env). Once a week,
+# look for a newer build of it and, if there is one at least two weeks old,
+# propose moving the pin: a branch with the new archive and hash, a pull
+# request against dev, and a Windows build of that branch to show it still
+# works. Nothing changes until the pull request is reviewed and merged.
+#
+# The hash comes from GitHub's own record of the release file and is checked
+# again here against a real download.
+on:
+  schedule:
+    - cron: '23 6 * * 1' # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Propose a newer libmpv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin=windows/libmpv.env
+          repo=shinchiro/mpv-winbuild-cmake
+          current=$(sed -n 's/^LIBMPV_TAG=//p' "$pin")
+          # The newest build that has been out two weeks: a nightly is only
+          # taken once it has had time to show problems.
+          cutoff=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          latest=$(gh api "repos/$repo/releases?per_page=30" \
+            --jq "[.[] | select(.published_at < \"$cutoff\") | .tag_name][0]")
+          echo "Pinned $current, newest settled $latest"
+          if ! [[ "$latest" =~ ^[0-9]{8}$ ]] || [ "$latest" -le "$current" ]; then
+            echo "Nothing newer"; exit 0
+          fi
+
+          branch="libmpv-$latest"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "$branch already proposed"; exit 0
+          fi
+
+          read -r asset digest < <(gh api "repos/$repo/releases/tags/$latest" \
+            --jq '.assets[] | select(.name | test("^mpv-dev-x86_64-[0-9]{8}-git-")) | "\(.name) \(.digest)"')
+          if [[ -z "${asset:-}" || "$digest" != sha256:* ]]; then
+            echo "::error::No developer build with a SHA-256 in $latest"; exit 1
+          fi
+          sha=${digest#sha256:}
+          curl -fsSL -o libmpv.7z "https://github.com/$repo/releases/download/$latest/$asset"
+          echo "$sha  libmpv.7z" | sha256sum -c -
+          7z l libmpv.7z | grep -q ' libmpv-2.dll$'
+          rm libmpv.7z
+
+          sed -i "s/^LIBMPV_TAG=.*/LIBMPV_TAG=$latest/; s/^LIBMPV_ASSET=.*/LIBMPV_ASSET=$asset/; s/^LIBMPV_SHA256=.*/LIBMPV_SHA256=$sha/" "$pin"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -am "Bundle libmpv $latest in the Windows build"
+          git push origin "$branch"
+
+          title="Bundle libmpv $latest in the Windows build"
+          body="A newer libmpv build ($latest) has been out two weeks, replacing $current.
+
+          - Release: https://github.com/$repo/releases/tag/$latest
+          - SHA-256: \`$sha\` (published by GitHub, checked against a download)
+
+          A Windows build of this branch has been started; check it passed, then play a video (and try Boost Dialogue) on Windows before merging."
+          if gh pr create --base dev --head "$branch" --title "$title" --body "$body"; then
+            echo "Pull request opened"
+          else
+            gh issue create --title "$title" --body "$body
+
+          Actions could not open the pull request itself, so the change is on the \`$branch\` branch: https://github.com/${{ github.repository }}/compare/dev...$branch"
+          fi
+          gh workflow run windows.yml --ref "$branch"
