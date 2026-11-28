@@ -14,6 +14,7 @@ import '../widgets/arr_actions.dart';
 import '../widgets/arr_widgets.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
+import '../services/title_year.dart';
 import 'arr_add_screen.dart' show arrMonitorOptions, arrMovieMonitorOptions;
 
 /// One folder on disk the app doesn't manage, and what it was matched to.
@@ -617,8 +618,7 @@ class _FolderCard extends StatelessWidget {
                       )
                     else if (title != null)
                       Text(
-                        [title, if (year != null && year > 0) '($year)']
-                            .join(' '),
+                        titleWithYear(title, year),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyLarge?.copyWith(
@@ -837,7 +837,7 @@ class _ResultTile extends StatelessWidget {
         ),
       ),
       title: Text(
-        [title, if (year != null && year > 0) '($year)'].join(' '),
+        titleWithYear(title, year),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),

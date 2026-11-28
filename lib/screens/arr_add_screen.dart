@@ -21,6 +21,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/search_field.dart';
 import '../widgets/tv_focus.dart';
+import '../services/title_year.dart';
 
 /// One search result to add: what the add form needs to know about it.
 class _Found {
@@ -41,8 +42,7 @@ class _Found {
     required this.lookup,
   });
 
-  String get heading =>
-      [title, if (year != null && year! > 0) '($year)'].join(' ');
+  String get heading => titleWithYear(title, year);
 }
 
 /// Which apps a search goes to. TMDB numbers mean a different title in each
@@ -303,20 +303,54 @@ class _ArrAddScreenState extends ConsumerState<ArrAddScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: SegmentedButton<ArrKind?>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(value: null, label: Text(l.browseAll)),
-                    for (final k in connected)
-                      ButtonSegment(
-                        value: k,
-                        icon: Icon(arrKindIcon(k)),
-                        label: Text(arrKindName(l, k)),
-                      ),
-                  ],
-                  selected: {_only},
-                  onSelectionChanged: (s) => _setOnly(s.first),
-                ),
+                child: LayoutBuilder(builder: (context, c) {
+                  // Every segment is as wide as the widest. On a narrow
+                  // screen (a folded phone's front screen) the icons go,
+                  // so "Movies" never breaks onto two lines.
+                  final names = [
+                    l.browseAll,
+                    for (final k in connected) arrKindName(l, k),
+                  ];
+                  final style = Theme.of(context).textTheme.labelLarge;
+                  final scaler = MediaQuery.textScalerOf(context);
+                  var widest = 0.0;
+                  for (final n in names) {
+                    final tp = TextPainter(
+                      text: TextSpan(text: n, style: style),
+                      textDirection: Directionality.of(context),
+                      textScaler: scaler,
+                      maxLines: 1,
+                    )..layout();
+                    widest = widest > tp.width ? widest : tp.width;
+                    tp.dispose();
+                  }
+                  // 24 a side of padding, plus an 18 icon and its 8 gap.
+                  final withIcons = names.length * (widest + 48 + 26);
+                  final icons = withIcons <= c.maxWidth;
+                  Widget name(String t) => Text(t,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.fade);
+                  return SegmentedButton<ArrKind?>(
+                    showSelectedIcon: false,
+                    style: icons
+                        ? null
+                        : SegmentedButton.styleFrom(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 8)),
+                    segments: [
+                      ButtonSegment(value: null, label: name(l.browseAll)),
+                      for (final k in connected)
+                        ButtonSegment(
+                          value: k,
+                          icon: icons ? Icon(arrKindIcon(k)) : null,
+                          label: name(arrKindName(l, k)),
+                        ),
+                    ],
+                    selected: {_only},
+                    onSelectionChanged: (s) => _setOnly(s.first),
+                  );
+                }),
               ),
             )),
           Expanded(
