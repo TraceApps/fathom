@@ -13,6 +13,7 @@ import 'arr_servers.dart';
 import 'notifications_controller.dart';
 import 'preferences.dart';
 import 'providers.dart';
+import '../services/title_year.dart';
 
 // Notifications from Sonarr, Radarr and Lidarr without a server of our own
 // in between: Fathom asks each app what it did (its history since the last
@@ -94,7 +95,7 @@ ArrEventNotice _notice(
       final m = part('movie');
       final title = m['title'] as String? ?? source;
       final year = (m['year'] as num?)?.toInt();
-      return year == null || year == 0 ? title : '$title ($year)';
+      return titleWithYear(title, year);
     }(),
     ArrKind.lidarr => () {
       final artist = part('artist')['artistName'] as String?;

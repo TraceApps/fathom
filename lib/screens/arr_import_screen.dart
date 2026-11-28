@@ -15,6 +15,7 @@ import '../widgets/arr_file_edit.dart';
 import '../widgets/arr_widgets.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
+import '../services/title_year.dart';
 
 /// Where Manual Import looks: a finished download from the queue, or a
 /// folder on the app's server.
@@ -537,11 +538,9 @@ class _ImportCard extends StatelessWidget {
                 (item.episodes.first.title?.isNotEmpty ?? false))
               item.episodes.first.title!,
           ].join(' · ')
-        : [
-            ?item.movieTitle,
-            if (item.movieYear != null && item.movieYear! > 0)
-              '(${item.movieYear})',
-          ].join(' ');
+        : item.movieTitle == null
+            ? ''
+            : titleWithYear(item.movieTitle!, item.movieYear);
     final missing = switch (gap) {
       ArrImportGap.title => switch (item.kind) {
         ArrKind.sonarr => l.arrChooseShow,

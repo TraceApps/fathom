@@ -1053,6 +1053,42 @@ void main() {
       });
     }
 
+    testWidgets('the Movies and Shows switch keeps every name on one line '
+        'on a narrow screen', (t) async {
+      isTvDevice = false;
+      Future<void> at(double width) async {
+        await t.pumpWidget(const SizedBox());
+        await _alone(
+          t,
+          const ArrAddScreen(),
+          sonarr: sonarr(),
+          radarr: radarr(),
+          size: Size(width, 800),
+        );
+      }
+
+      // A folded phone's front screen, and bigger text on top of it.
+      await at(300);
+      final only = find.byWidgetPredicate((w) => w is SegmentedButton);
+      for (final name in ['All', 'Movies', 'Shows']) {
+        final text = find.descendant(of: only, matching: find.text(name));
+        expect(text, findsOneWidget, reason: name);
+        expect(t.getSize(text).height, lessThan(30), reason: '$name wrapped');
+      }
+      // No room for the icons there: they go before a name breaks.
+      expect(
+          find.descendant(of: only, matching: find.byType(Icon)), findsNothing);
+
+      // A wide screen keeps them.
+      await at(1200);
+      expect(
+          find.descendant(
+              of: find.byWidgetPredicate((w) => w is SegmentedButton),
+              matching: find.byType(Icon)),
+          findsNWidgets(2));
+      await t.pump(const Duration(seconds: 4));
+    });
+
     testWidgets('a download the app couldn\'t match opens what can still be '
         'done with it', (t) async {
       isTvDevice = true;

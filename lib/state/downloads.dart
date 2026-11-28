@@ -21,6 +21,7 @@ import 'providers.dart';
 import 'seerr_providers.dart';
 import 'session_controller.dart';
 import '../api/jellyfin_client.dart';
+import '../services/title_year.dart';
 
 enum DownloadStatus { downloading, complete, failed }
 
@@ -1057,7 +1058,7 @@ final downloadRatingsProvider =
       '${item.seriesName} - S${two(item.parentIndexNumber)}'
           'E${two(item.indexNumber)} - ${item.name}',
     'Movie' when item.productionYear != null =>
-      '${item.name} (${item.productionYear})',
+      titleWithYear(item.name, item.productionYear),
     'Audio' when (artist ?? '').isNotEmpty => '$artist - ${item.name}',
     _ => item.name,
   };

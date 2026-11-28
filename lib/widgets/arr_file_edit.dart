@@ -7,6 +7,7 @@ import '../state/arr_providers.dart';
 import '../theme/app_theme.dart';
 import 'arr_actions.dart';
 import 'arr_widgets.dart';
+import '../services/title_year.dart';
 
 /// What a file edit changes. A null field stays as it is.
 class ArrFileChanges {
@@ -298,8 +299,7 @@ class _FileEditDialogState extends ConsumerState<_FileEditDialog> {
                   ? show?.title
                   : movie == null
                   ? null
-                  : [movie.title, if (movie.year != null) '(${movie.year})']
-                        .join(' '),
+                  : titleWithYear(movie.title, movie.year),
               empty: _bulk
                   ? l.arrNoChange
                   : (_shows ? l.arrChooseShow : l.arrChooseMovie),
