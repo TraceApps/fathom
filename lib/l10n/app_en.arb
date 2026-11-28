@@ -1346,6 +1346,30 @@
   "@prefsAudioLanguage": {
     "description": "Audio setting title: preferred audio language."
   },
+  "prefsBoostDialogue": "Boost Dialogue",
+  "@prefsBoostDialogue": {
+    "description": "Audio setting title: makes speech louder and loud scenes quieter in videos (night mode). Also the toggle in the player's Audio menu."
+  },
+  "prefsBoostDialogueSub": "Makes speech easier to hear and evens out loud scenes in movies, shows and videos. Good for late nights and small speakers.",
+  "@prefsBoostDialogueSub": {
+    "description": "Subtitle for the Boost Dialogue setting."
+  },
+  "prefsBoostDialoguePassthrough": "Not used for surround sound sent to your receiver with Audio Passthrough.",
+  "@prefsBoostDialoguePassthrough": {
+    "description": "Extra line under Boost Dialogue when Audio Passthrough is on: passthrough audio can't be boosted."
+  },
+  "playerBoostDialogueSub": "Clearer speech, quieter loud scenes",
+  "@playerBoostDialogueSub": {
+    "description": "Subtitle of the Boost Dialogue switch in the player's Audio menu."
+  },
+  "playerBoostDialogueUnsupported": "Not available on this device with this video engine",
+  "@playerBoostDialogueUnsupported": {
+    "description": "Subtitle of the Boost Dialogue switch in the player's Audio menu when this Android device can't do it with the media_kit engine (Android 8 and older, or the device refuses the audio effect)."
+  },
+  "playerBoostDialogueUnavailable": "Not available for this audio: your TV or receiver decodes it",
+  "@playerBoostDialogueUnavailable": {
+    "description": "Subtitle of the Boost Dialogue switch in the player's Audio menu when the audio is passed through still encoded, so it can't be boosted."
+  },
   "prefsSubtitleLanguage": "Subtitle Language",
   "@prefsSubtitleLanguage": {
     "description": "Subtitle setting title: preferred subtitle language."

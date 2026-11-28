@@ -6,6 +6,7 @@ import '../services/tv_mode.dart';
 import '../api/mdblist_client.dart';
 import '../state/interface_scale.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../services/boost_dialogue.dart';
 
 /// One searchable setting: where it lives and how to find it.
 ///
@@ -100,6 +101,7 @@ List<SettingResult> userSettingsIndex(
     }
     // The choice of player: Android's.
     if (r.title == l.prefsPlayerBackend) return Platform.isAndroid;
+    if (r.title == l.prefsBoostDialogue) return boostDialogueSupported;
     if (r.title == l.searchInterfaceSize) return desktop && !isTvDevice;
     if (needsManage.contains(r.title)) return manage;
     if (r.title == l.browseCustomizeDiscover) return seerr;
@@ -197,6 +199,7 @@ List<SettingResult> _everySetting(AppLocalizations l) => <SettingResult>[
 
   // Audio & Subtitles
   SettingResult(title: l.searchAudioLanguage, section: l.searchAudioSubtitles, icon: _audio, route: '/preferences', extra: 'audio', keywords: ['audio', 'language', 'dub', 'track', 'default audio']),
+  SettingResult(title: l.prefsBoostDialogue, section: l.searchAudioSubtitles, icon: _audio, route: '/preferences', extra: 'audio', keywords: ['boost', 'dialogue', 'dialog', 'speech', 'voice', 'voices', 'clear', 'night', 'night mode', 'late', 'quiet', 'loud', 'compressor', 'compression', 'dynamic range', 'drc', 'hear', 'mumble', 'volume', 'enhance']),
   SettingResult(title: l.prefsReplayGain, section: l.searchAudioSubtitles, icon: _audio, route: '/preferences', extra: 'audio', keywords: ['replaygain', 'replay gain', 'volume', 'loudness', 'normalize', 'normalise', 'levelling', 'leveling', 'gain', 'music', 'quiet', 'loud', 'untagged', 'fallback', 'per track', 'per album']),
   SettingResult(title: l.prefsReplayGainFallback, section: l.searchAudioSubtitles, icon: _audio, route: '/preferences', extra: 'audio', keywords: ['untagged', 'fallback', 'no tags', 'db', 'gain', 'replaygain', 'volume levelling', 'music']),
   SettingResult(title: l.searchSubtitleLanguage, section: l.searchAudioSubtitles, icon: _audio, route: '/preferences', extra: 'audio', keywords: ['subtitle', 'caption', 'cc', 'language', 'subs']),

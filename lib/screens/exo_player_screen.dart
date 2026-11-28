@@ -33,6 +33,7 @@ import '../widgets/player_prompts.dart';
 import '../widgets/exo_stats_panel.dart';
 import '../widgets/glass.dart';
 import '../widgets/exo_video.dart';
+import '../widgets/boost_dialogue_tile.dart';
 import '../widgets/live_info_panel.dart';
 import '../widgets/live_record_button.dart';
 import '../state/sleep_timer.dart';
@@ -204,6 +205,9 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     _controller.state.addListener(_onState);
     _controller.textTracks.addListener(_onTracks);
     _controller.audioTracks.addListener(_onTracks);
+    // Boost Dialogue: held by the controller until the view attaches, and
+    // followed as the setting changes (see build).
+    _controller.setBoostDialogue(ref.read(boostDialogueProvider));
     // Sleep timer: fade out and pause. ExoPlayer's volume is its own 0-1 gain
     // (never the remembered app volume), so it simply goes back to full.
     _unregisterSleep =
@@ -1428,6 +1432,14 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
                       .titleMedium
                       ?.copyWith(fontWeight: FontWeight.w700)),
             ),
+            if (!subtitle) ...[
+              ValueListenableBuilder<ExoState>(
+                valueListenable: _controller.state,
+                builder: (_, s, _) =>
+                    BoostDialogueTile(unavailable: s.audioEncoded),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+            ],
             if (subtitle)
               ListTile(
                 autofocus: tracks.every((t) => !t.selected),
@@ -1557,6 +1569,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     _lightTheme = Theme.of(context).brightness == Brightness.light;
     // Follow SyncPlay commands from the group (play/pause/seek).
     ref.listen(syncCommandProvider, (_, next) => _applySyncCommand(next));
+    ref.listen(boostDialogueProvider, (_, on) => _controller.setBoostDialogue(on));
     // Hand off to a Chromecast: while a session is connected, local playback
     // stays paused (no double audio); on cast end, resume locally where the
     // receiver left off. Mirrors the media_kit player.

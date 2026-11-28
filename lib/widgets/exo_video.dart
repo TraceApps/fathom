@@ -28,6 +28,9 @@ class ExoState {
   final int audioSampleRate;
   final int audioBitrate;
   final int droppedFrames;
+  // The audio is going out still encoded (passthrough to a TV or receiver
+  // that decodes it), so Boost Dialogue can't reach it.
+  final bool audioEncoded;
 
   const ExoState({
     this.position = Duration.zero,
@@ -46,6 +49,7 @@ class ExoState {
     this.audioSampleRate = -1,
     this.audioBitrate = -1,
     this.droppedFrames = 0,
+    this.audioEncoded = false,
   });
 }
 
@@ -94,6 +98,17 @@ class ExoVideoController {
     _eventSub = EventChannel('app.fathom.player/exo_${viewId}_events')
         .receiveBroadcastStream()
         .listen(_onEvent);
+    if (_boostDialogue) setBoostDialogue(true);
+  }
+
+  bool _boostDialogue = false;
+
+  /// Boost Dialogue (lib/services/boost_dialogue.dart). Remembered until the
+  /// view attaches, so it can be set before the player exists.
+  Future<void> setBoostDialogue(bool on) {
+    _boostDialogue = on;
+    return _method?.invokeMethod('setBoostDialogue', {'enabled': on}) ??
+        Future.value();
   }
 
   void _onEvent(dynamic event) {
@@ -117,6 +132,7 @@ class ExoVideoController {
           audioSampleRate: (event['audioSampleRate'] as num?)?.toInt() ?? -1,
           audioBitrate: (event['audioBitrate'] as num?)?.toInt() ?? -1,
           droppedFrames: (event['droppedFrames'] as num?)?.toInt() ?? 0,
+          audioEncoded: event['audioEncoded'] == true,
         );
       case 'tracks':
         audioTracks.value = _parseTracks(event['audio']);

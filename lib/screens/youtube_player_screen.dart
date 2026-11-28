@@ -31,6 +31,8 @@ import '../models/youtube_chapter.dart';
 import '../models/youtube_download.dart';
 import '../state/sleep_timer.dart';
 import '../widgets/sleep_timer_sheet.dart';
+import '../services/boost_dialogue.dart';
+import '../widgets/boost_dialogue_tile.dart';
 import '../widgets/app_snack.dart';
 
 /// Plays a YouTube video (or any direct URL) with the shared Fathom controls.
@@ -343,6 +345,8 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     }
     // Volume is shared and remembered across every player.
     _volume.attach();
+    // Boost Dialogue, as in every player: now, and as the setting changes.
+    unawaited(setMpvBoostDialogue(_player, ref.read(boostDialogueProvider)));
     _unregisterSleep = ref
         .read(sleepTimerProvider.notifier)
         .register((fade) => fadeOutAndPause(_player, fade));
@@ -609,6 +613,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     final sw = Stopwatch()..start();
     try {
       if (!isYoutubeUrl(widget.url)) {
+        await mpvBoostReady(_player);
         await _player.open(Media(widget.url));
         // A local file (a download): the video itself needs no network, but
         // captions and SponsorBlock are separate resources keyed by video id
@@ -684,6 +689,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         return;
       }
       _qualities = s.muxedQualities;
+      await mpvBoostReady(_player);
       await _player.open(Media(s.muxedUrl ?? widget.url));
       debugPrint('[yt] player opened (muxed/live) at ${sw.elapsedMilliseconds}ms');
       // Live has no meaningful resume point; VOD restores the saved position.
@@ -964,6 +970,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
       {Stopwatch? sw, Duration? start, bool play = true}) async {
     _openQuality = q;
     _rec.streamOpened();
+    await mpvBoostReady(_player);
     await _player.open(Media(q.url, start: start), play: play);
     if (sw != null) debugPrint('[yt] video open() issued at ${sw.elapsedMilliseconds}ms');
     if (_audioUrl != null) {
@@ -1006,6 +1013,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     }
     try {
       _rec.streamOpened();
+      await mpvBoostReady(_player);
       await _player.open(Media(muxed));
     } catch (_) {}
   }
@@ -1209,6 +1217,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
       } else {
         final url = q?.url ?? (_streams.muxedUrl ?? widget.url);
         _rec.streamOpened();
+        await mpvBoostReady(_player);
         await _player.open(Media(url));
       }
       if (pos > Duration.zero) {
@@ -1238,6 +1247,26 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     );
   }
 
+  /// YouTube has one audio track, so its Audio menu holds Boost Dialogue.
+  Future<void> _showAudioMenu() async {
+    final encoded = await mpvAudioEncoded(_player);
+    final supported = await mpvBoostSupported();
+    if (!mounted) return;
+    final l = AppLocalizations.of(context);
+    await _sheet<Never>(
+      title: l.playerAudio,
+      options: const [],
+      isSelected: (_) => false,
+      label: (_) => '',
+      onSelect: (_) {},
+      header: BoostDialogueTile(
+          autofocus: true,
+          unavailable: encoded,
+          unsupported: !supported,
+          textColor: Colors.white),
+    );
+  }
+
   Future<void> _showSpeedMenu() async {
     final l = AppLocalizations.of(context);
     await _sheet<double>(
@@ -1255,6 +1284,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     required bool Function(T) isSelected,
     required String Function(T) label,
     required void Function(T) onSelect,
+    Widget? header,
   }) async {
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -1284,6 +1314,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
                 child: ListView(
                   shrinkWrap: true,
                   children: [
+                    ?header,
                     for (final o in options)
                       ListTile(
                         title: Text(label(o),
@@ -1318,6 +1349,8 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    ref.listen(boostDialogueProvider,
+        (_, on) => unawaited(setMpvBoostDialogue(_player, on)));
     if (_error != null) {
       return ColoredBox(
         color: Colors.black,
@@ -1408,6 +1441,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         theaterActive: widget.theaterActive,
         onNext: widget.onNext == null ? null : _goNext,
         onSpeed: _showSpeedMenu,
+        onAudio: boostDialogueSupported ? _showAudioMenu : null,
         onSleepTimer: () => showSleepTimerSheet(context,
             endOfItemLabel: AppLocalizations.of(context).sleepTimerEndOfVideo),
         onQuality: _qualities.isNotEmpty ? _showQualityMenu : null,
