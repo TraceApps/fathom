@@ -1,7 +1,12 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Background music playback (audio_service foreground media session). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <!-- Downloads (movies, episodes, music) run as a foreground service with
+         their progress notification, so leaving the app, locking the phone or
+         a phone maker's battery saver doesn't stop them. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!-- audio_service acquires a wake lock when entering the playing state;
          without this the service throws and never calls startForeground(). -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
@@ -62,6 +67,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"/>
         </provider>
+        <!-- WorkManager's foreground service, which background_downloader runs
+             downloads in (Config.runInForeground): typed dataSync, as Android
+             14 requires. tools:node merge keeps WorkManager's own settings. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge"/>
         <!-- audio_service: the media session foreground service + media-button
              receiver that drive the notification and lock-screen controls. -->
         <service

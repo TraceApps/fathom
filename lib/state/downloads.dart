@@ -226,14 +226,16 @@ class DownloadEntry {
         if (unplayedItemCount != null) 'unplayedItemCount': unplayedItemCount,
         if (played != null) 'played': played,
         if (watchedLocal != null) 'watchedLocal': watchedLocal,
+        // Only for one not finished: an older list without it is all done.
+        if (status != DownloadStatus.complete) 'status': status.name,
       };
 
   factory DownloadEntry.fromJson(Map<String, dynamic> j) => DownloadEntry(
         itemId: j['itemId'] as String,
         name: j['name'] as String? ?? '',
         localPath: j['localPath'] as String,
-        status: DownloadStatus.complete,
-        progress: 1,
+        status: _statusFrom(j['status']),
+        progress: _statusFrom(j['status']) == DownloadStatus.complete ? 1 : 0,
         seriesId: j['seriesId'] as String?,
         seriesName: j['seriesName'] as String?,
         seasonNumber: (j['seasonNumber'] as num?)?.toInt(),
@@ -256,6 +258,12 @@ class DownloadEntry {
 /// (with a system progress notification) when the app is backgrounded, instead
 /// of dying with the Dart isolate the way an in-process HTTP download would.
 /// Desktop uses the same API and just downloads normally.
+DownloadStatus _statusFrom(Object? s) => switch (s) {
+      'downloading' => DownloadStatus.downloading,
+      'failed' => DownloadStatus.failed,
+      _ => DownloadStatus.complete,
+    };
+
 class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
   static const _key = 'fathom_downloads';
   static const _dir = 'fathom_downloads';
@@ -266,30 +274,79 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
   Future<Map<String, DownloadEntry>> build() async {
     // System download notification (Android shows a progress bar; a no-op where
     // unsupported). Configured once for the app's lifetime.
+    // In the foreground, as a service with its notification: left to run in
+    // the background, Android stops a download every 9 minutes, and a phone
+    // maker's battery saver can stop it for good, so a download only went on
+    // while Fathom was on screen. (Android only; needs the running
+    // notification below and the dataSync service in the manifest.)
+    unawaited(_downloader.configure(
+        globalConfig: (Config.runInForeground, Config.always)));
     _downloader.configureNotification(
       running: TaskNotification(tr.notifDownloading, '{displayName}'),
       complete: TaskNotification(tr.notifDownloadComplete, '{displayName}'),
       error: TaskNotification(tr.notifDownloadFailed, '{displayName}'),
       progressBar: true,
     );
-    // Reconnect to any task that finished/advanced while the app was away, then
-    // listen for live status/progress updates from the native downloader.
-    _updatesSub = _downloader.updates.listen(_onUpdate);
     ref.onDispose(() => _updatesSub?.cancel());
-    unawaited(_downloader.resumeFromBackground());
     // Index the cached art on disk so image widgets can fall back offline.
     unawaited(_initImageCache());
 
+    var loaded = <String, DownloadEntry>{};
     final raw = await ref.read(secureStorageProvider).read(key: _key);
-    if (raw == null) return {};
-    try {
-      final list = (jsonDecode(raw) as List)
-          .map((e) => DownloadEntry.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-      return {for (final e in list) e.itemId: e};
-    } catch (_) {
-      return {};
+    if (raw != null) {
+      try {
+        final list = (jsonDecode(raw) as List)
+            .map((e) => DownloadEntry.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        loaded = {for (final e in list) e.itemId: e};
+      } catch (_) {}
     }
+    // Once the list is in place: listen for the downloader's news, hear what
+    // happened while Fathom was closed, and settle any download that was
+    // running when it was. Listening before the list had loaded dropped
+    // that news on the floor, and a download Android carried on with was
+    // forgotten: it never showed as finished.
+    unawaited(Future(() async {
+      await future;
+      _updatesSub = _downloader.updates.listen(_onUpdate);
+      await _downloader.resumeFromBackground();
+      await _settleUnfinished();
+    }));
+    return loaded;
+  }
+
+  /// A download listed as running that the downloader no longer has (Fathom
+  /// was closed and the job lost with it) is failed, so it can be retried,
+  /// rather than spinning forever.
+  Future<void> _settleUnfinished() async {
+    final m = _map;
+    var changed = false;
+    for (final e in m.values.toList()) {
+      if (e.status != DownloadStatus.downloading) continue;
+      final task = await _downloader.taskForId(e.itemId);
+      if (task == null && _map[e.itemId]?.status == DownloadStatus.downloading) {
+        m[e.itemId] = e.copyWith(status: DownloadStatus.failed);
+        changed = true;
+      }
+    }
+    if (changed) {
+      state = AsyncData(m);
+      await _persistComplete();
+    }
+  }
+
+  /// Downloads [itemId] again, after it failed.
+  Future<void> retry(String itemId) async {
+    final e = _map[itemId];
+    final session = ref.read(sessionControllerProvider).asData?.value;
+    if (e == null || session == null) return;
+    final item = await ref.read(jellyfinClientProvider).getItem(
+          baseUrl: session.baseUrl,
+          userId: session.userId,
+          token: session.accessToken,
+          itemId: itemId,
+        );
+    await download(item, asType: e.type == 'Recording' ? 'Recording' : null);
   }
 
   /// Handle a native status/progress update. Task ids are the item ids.
@@ -316,6 +373,7 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
           if (e != null) {
             m[id] = e.copyWith(status: DownloadStatus.failed);
             state = AsyncData(m);
+            unawaited(_persistComplete());
           }
         case TaskStatus.enqueued:
         case TaskStatus.running:
@@ -350,11 +408,12 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
   Map<String, DownloadEntry> get _map =>
       Map.of(state.asData?.value ?? const {});
 
+  /// Saves the list: finished downloads, and (so a download outlives Fathom
+  /// being closed) those still running or failed. Only finished ones were
+  /// kept, so a download Android carried on with in the background came
+  /// back to an app that no longer knew about it.
   Future<void> _persistComplete() async {
-    final complete = _map.values
-        .where((e) => e.status == DownloadStatus.complete)
-        .map((e) => e.toJson())
-        .toList();
+    final complete = _map.values.map((e) => e.toJson()).toList();
     await ref
         .read(secureStorageProvider)
         .write(key: _key, value: jsonEncode(complete));
@@ -599,7 +658,9 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
           directory: loc.dir,
           baseDirectory: loc.base,
           updates: Updates.statusAndProgress,
-          retries: 2,
+          // A phone's connection drops now and then with the screen off;
+          // two tries gave up too soon.
+          retries: 5,
           allowPause: true,
           displayName: item.name,
           metaData: item.name,
@@ -640,6 +701,8 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
       played: played ?? item.userData.played,
     );
     state = AsyncData(map);
+    // Saved now, not only when it finishes: see _persistComplete.
+    unawaited(_persistComplete());
 
     // Cache the cover alongside the media so the Downloads library shows it
     // offline. Best-effort and in the background, so it never delays the queue.
