@@ -6,6 +6,7 @@ import '../api/error_text.dart';
 import '../models/base_item.dart';
 import '../state/audio_player.dart';
 import '../state/downloads.dart';
+import '../widgets/app_snack.dart';
 import '../widgets/page_width.dart';
 import '../widgets/context_menu.dart';
 import '../widgets/empty_state.dart';
@@ -30,7 +31,9 @@ class DownloadsScreen extends ConsumerStatefulWidget {
 }
 
 class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
-  int _seg = 0; // 0 = Downloaded (library), 1 = Downloading (queue)
+  // 0 = Downloaded (library), 1 = Downloading (queue). Null until chosen:
+  // the page then opens on whichever has something in it.
+  int? _seg;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +48,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         all.where((e) => e.status == DownloadStatus.complete).toList();
     final showQueue = active.isNotEmpty;
     // No queue tab when nothing's in flight, so pin the view to the library.
-    final seg = showQueue ? _seg : 0;
+    // Nothing downloaded yet but something on its way: open on that, not on
+    // an empty library page with no word of why.
+    final seg = !showQueue ? 0 : (_seg ?? (complete.isEmpty ? 1 : 0));
     final hasActiveTransfer =
         active.any((e) => e.status == DownloadStatus.downloading);
 
@@ -103,7 +108,13 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               Expanded(
                 child: seg == 1
                     ? _DownloadQueue(items: active)
-                    : _DownloadedLibrary(items: complete),
+                    : complete.isEmpty
+                        ? EmptyState(
+                            icon: Icons.download_done_rounded,
+                            title: l.downloadsNoneFinished,
+                            message: l.ytDownloadsScreenEmptyMessage,
+                          )
+                        : _DownloadedLibrary(items: complete),
               ),
             ],
           );
@@ -494,6 +505,15 @@ class _DownloadTile extends ConsumerWidget {
   final bool indented;
   const _DownloadTile({required this.entry, this.indented = false});
 
+  Future<void> _retry(BuildContext context, DownloadsController c) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await c.retry(entry.itemId);
+    } catch (e) {
+      showErrorOn(messenger, e);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
@@ -501,6 +521,7 @@ class _DownloadTile extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final downloading = entry.status == DownloadStatus.downloading;
     final complete = entry.status == DownloadStatus.complete;
+    final failed = entry.status == DownloadStatus.failed;
     final statusColor =
         entry.status == DownloadStatus.failed ? scheme.error : scheme.primary;
     return ListTile(
@@ -530,21 +551,37 @@ class _DownloadTile extends ConsumerWidget {
         DownloadStatus.failed => Text(l.ytFailed),
         DownloadStatus.complete => Text(l.ytAvailableOffline),
       },
-      trailing: IconButton(
-        tooltip: downloading ? l.downloadCancel : l.commonRemove,
-        icon: Icon(
-            downloading ? Icons.close_rounded : Icons.delete_outline_rounded),
-        onPressed: () => _removeAsking(
-          context,
-          running: downloading,
-          name: entry.name,
-          remove: () => controller.delete(entry.itemId),
-        ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // A failed one can be tried again: it could only be removed and
+          // found again to download.
+          if (failed)
+            IconButton(
+              tooltip: l.commonRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: () => _retry(context, controller),
+            ),
+          IconButton(
+            tooltip: downloading ? l.downloadCancel : l.commonRemove,
+            icon: Icon(downloading
+                ? Icons.close_rounded
+                : Icons.delete_outline_rounded),
+            onPressed: () => _removeAsking(
+              context,
+              running: downloading,
+              name: entry.name,
+              remove: () => controller.delete(entry.itemId),
+            ),
+          ),
+        ],
       ),
       onTap: complete
           ? () => context.push('/player',
               extra: BaseItemDto(id: entry.itemId, name: entry.name))
-          : null,
+          : failed
+              ? () => _retry(context, controller)
+              : null,
     );
   }
 }

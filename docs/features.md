@@ -55,6 +55,7 @@ Download a movie, an episode, a whole season or series, a Live TV recording, a t
 
 - **Downloads is a real library**, not a list of files, with its own place in the side menu: Movies, TV Shows, Recordings, and Music sections with the same artwork and rating badges as your online library.
 - **Detail pages work offline** too, scoped to what you actually have: only the episodes on the device, with local Play, Mark Watched, and Remove that never touch the server.
+- **Keeps going in the background**: on Android a download carries on with Fathom closed or the phone locked, with its progress in a notification. One that fails (the server out of reach for a while) has **Retry** on the **Downloading** tab, and one that was under way when Fathom was closed picks up again when it opens.
 - **Pick a scope** when downloading a series (everything, or a single season), and watch progress on a floating pill with a Cancel All action.
 - **Choose where it lands** under **Settings → General**.
 

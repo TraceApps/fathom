@@ -4552,6 +4552,8 @@
       }
     }
   },
+  "downloadsNoneFinished": "Nothing downloaded yet",
+  "@downloadsNoneFinished": {"description": "Downloads page, Downloaded tab, while downloads are still on their way and none has finished."},
   "ytDownloadsScreenEmptyMessage": "Download a movie or episode to watch it offline.",
   "@ytDownloadsScreenEmptyMessage": {
     "description": "Empty-state message on the offline Downloads screen."

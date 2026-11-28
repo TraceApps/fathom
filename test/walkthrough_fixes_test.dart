@@ -19,6 +19,7 @@ import 'package:fathom/widgets/item_actions.dart';
 import 'package:fathom/widgets/player_controls.dart';
 import 'package:fathom/widgets/tv_keyboard.dart';
 import 'package:fathom/widgets/ui_common.dart';
+import 'package:fathom/state/downloads.dart';
 import 'package:fathom/widgets/app_snack.dart';
 import 'package:fathom/state/media_session.dart';
 import 'package:fathom/widgets/video_system_ui.dart';
@@ -459,6 +460,22 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(c.read(videoMediaSessionProvider), isNotNull);
     });
+  });
+
+  test('a download still running or failed is kept across a restart', () {
+    // Only finished ones were saved, so a download Android carried on with
+    // came back to an app that had forgotten it.
+    for (final s in DownloadStatus.values) {
+      final e = DownloadEntry(
+          itemId: 'i', name: 'Rig Movie', localPath: '/x', status: s);
+      final back = DownloadEntry.fromJson(
+          jsonDecode(jsonEncode(e.toJson())) as Map<String, dynamic>);
+      expect(back.status, s, reason: s.name);
+    }
+    // A list saved by an older version (no status) is all finished.
+    expect(
+        DownloadEntry.fromJson({'itemId': 'i', 'localPath': '/x'}).status,
+        DownloadStatus.complete);
   });
 
   test('a player leaving after Next leaves the screen to the new one', () {
