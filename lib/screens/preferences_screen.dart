@@ -28,6 +28,7 @@ import '../services/track_languages.dart';
 import '../widgets/app_snack.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/error_view.dart';
+import '../services/boost_dialogue.dart';
 
 // One list, shared with the player's online subtitle search (track_languages),
 // so the same codes and the same order appear everywhere.
@@ -1080,6 +1081,17 @@ class PreferencesScreen extends ConsumerWidget {
           onChanged: (v) => c.edit((x) => x.copyWith(audioLanguage: v)),
         ),
       ),
+      // Not on Windows: see boostDialogueSupported.
+      if (boostDialogueSupported)
+        SwitchListTile(
+          secondary: const Icon(Icons.record_voice_over_rounded),
+          title: Text(l.prefsBoostDialogue),
+          subtitle: Text(p.audioPassthrough
+              ? '${l.prefsBoostDialogueSub} ${l.prefsBoostDialoguePassthrough}'
+              : l.prefsBoostDialogueSub),
+          value: p.boostDialogue,
+          onChanged: (v) => c.edit((x) => x.copyWith(boostDialogue: v)),
+        ),
       ListTile(
         leading: const Icon(Icons.graphic_eq_rounded),
         title: Text(l.prefsReplayGain),

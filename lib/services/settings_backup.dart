@@ -109,7 +109,7 @@ const _playerKeys = <String>{
   'keyBindings', 'playerFit', 'playerBarStyle', 'miniPlayerX', 'miniPlayerY',
   'miniPlayerSize', 'rememberTracks', 'trailerQuality', 'syncPlayEnabled',
   'replayGain', 'replayGainFallback', 'playerBackend', 'audioPassthrough',
-  'upNextLeadSeconds', 'upNextStyle',
+  'upNextLeadSeconds', 'upNextStyle', 'boostDialogue',
 };
 
 /// Which group a preference key belongs to. YouTube is prefix-matched so new

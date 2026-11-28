@@ -21,6 +21,7 @@ import 'exo_video.dart';
 import 'glass.dart';
 import 'app_snack.dart';
 import 'app_spinner.dart';
+import 'boost_dialogue_tile.dart';
 
 /// Width of one Up Next card (thumbnail). Cards are 16:9.
 const double _upNextCardWidth = 200;
@@ -128,6 +129,7 @@ class _YoutubeExoPlayerState extends ConsumerState<YoutubeExoPlayer> {
   final _fFwd = FocusNode(debugLabel: 'ytFwd');
   final _fNext = FocusNode(debugLabel: 'ytNext');
   final _fCaption = FocusNode(debugLabel: 'ytCaption');
+  final _fAudio = FocusNode(debugLabel: 'ytAudio');
   final _fActions = FocusNode(debugLabel: 'ytActions');
   final _fSettings = FocusNode(debugLabel: 'ytSettings');
 
@@ -154,6 +156,7 @@ class _YoutubeExoPlayerState extends ConsumerState<YoutubeExoPlayer> {
         // Subtitles (CC) is a dedicated bar button like the Jellyfin player, so
         // the two players read the same; the gear keeps Quality/Speed/Chapters.
         if (_captions.isNotEmpty) _fCaption,
+        _fAudio,
         if (widget.onShowActions != null) _fActions,
         _fSettings,
       ];
@@ -161,6 +164,9 @@ class _YoutubeExoPlayerState extends ConsumerState<YoutubeExoPlayer> {
   @override
   void initState() {
     super.initState();
+    // Boost Dialogue, as in every player: held until the view attaches, then
+    // followed as the setting changes (see build).
+    _controller.setBoostDialogue(ref.read(boostDialogueProvider));
     // Video and library music must not play at once: pause any library audio
     // when this player opens, same as the media_kit YouTube player does.
     final audio = ref.read(audioPlayerProvider);
@@ -521,7 +527,7 @@ class _YoutubeExoPlayerState extends ConsumerState<YoutubeExoPlayer> {
             ListTile(
               leading: const Icon(Icons.speed_rounded),
               title: Text(l.playerPlaybackSpeed),
-              trailing: Text(_speed == 1.0 ? 'Normal' : '${_speed}x',
+              trailing: Text(_speed == 1.0 ? l.playerSpeedNormal : '${_speed}x',
                   style: TextStyle(color: scheme.onSurfaceVariant)),
               onTap: () => Navigator.of(ctx).pop('speed'),
             ),
@@ -730,6 +736,38 @@ class _YoutubeExoPlayerState extends ConsumerState<YoutubeExoPlayer> {
     _restoreMenuFocus();
   }
 
+  /// YouTube has one audio track, so its Audio menu holds Boost Dialogue.
+  Future<void> _pickAudio() async {
+    final scheme = Theme.of(context).colorScheme;
+    final l = AppLocalizations.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: scheme.surfaceContainerHigh,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+              child: Text(l.playerAudio,
+                  style: Theme.of(ctx)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700)),
+            ),
+            ValueListenableBuilder<ExoState>(
+              valueListenable: _controller.state,
+              builder: (_, s, _) => BoostDialogueTile(
+                  autofocus: true, unavailable: s.audioEncoded),
+            ),
+          ],
+        ),
+      ),
+    );
+    _show();
+    _restoreMenuFocus();
+  }
+
   Future<void> _pickSpeed() async {
     final scheme = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context);
@@ -752,7 +790,7 @@ class _YoutubeExoPlayerState extends ConsumerState<YoutubeExoPlayer> {
             for (final sp in speeds)
               ListTile(
                 autofocus: _speed == sp,
-                title: Text(sp == 1.0 ? 'Normal' : '${sp}x'),
+                title: Text(sp == 1.0 ? l.playerSpeedNormal : '${sp}x'),
                 trailing: _speed == sp
                     ? Icon(Icons.check_rounded, color: scheme.primary)
                     : null,
@@ -784,6 +822,7 @@ class _YoutubeExoPlayerState extends ConsumerState<YoutubeExoPlayer> {
       _fFwd,
       _fNext,
       _fCaption,
+      _fAudio,
       _fActions,
       _fSettings
     ]) {
@@ -807,6 +846,7 @@ class _YoutubeExoPlayerState extends ConsumerState<YoutubeExoPlayer> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(boostDialogueProvider, (_, on) => _controller.setBoostDialogue(on));
     final s = _controller.state.value;
     final busy = _loading || (s.buffering && _error == null);
     return Focus(
@@ -1101,6 +1141,15 @@ class _YoutubeExoPlayerState extends ConsumerState<YoutubeExoPlayer> {
                     _pickCaption();
                   },
                 ),
+              _ctlButton(
+                focusNode: _fAudio,
+                icon: Icons.multitrack_audio_rounded,
+                tooltip: l.playerAudio,
+                onTap: () {
+                  _menuReturn = _fAudio;
+                  _pickAudio();
+                },
+              ),
               if (widget.onShowActions != null)
                 _ctlButton(
                   focusNode: _fActions,

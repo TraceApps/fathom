@@ -20,10 +20,14 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
@@ -99,6 +103,14 @@ class ExoVideoPlayer(
 
     private val player: ExoPlayer
 
+    // Boost Dialogue (see DialogueBoost.kt). Sits in the audio sink for the
+    // player's life; Dart switches it on and off with "setBoostDialogue".
+    private val boost = DialogueBoostProcessor()
+
+    // True while the audio goes out still encoded (passthrough to a receiver),
+    // which no audio processor can touch: Boost Dialogue can't apply then.
+    private var audioEncoded = false
+
     // Kept so load() can build merged (video-only + audio-only) sources for
     // YouTube's adaptive streams, which are delivered as two separate URLs.
     private val dataSourceFactory: DefaultDataSource.Factory
@@ -120,7 +132,17 @@ class ExoVideoPlayer(
     }
 
     init {
-        val renderers = DefaultRenderersFactory(context)
+        val renderers = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf(boost))
+                .build()
+        }
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
 
@@ -191,6 +213,16 @@ class ExoVideoPlayer(
                         "message" to (error.message ?: "Playback error"),
                     )
                 )
+            }
+        })
+
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioTrackInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                audioTrackConfig: AudioSink.AudioTrackConfig,
+            ) {
+                audioEncoded = !Util.isEncodingLinearPcm(audioTrackConfig.encoding)
+                pushState()
             }
         })
 
@@ -318,6 +350,10 @@ class ExoVideoPlayer(
                 player.volume = v.coerceIn(0f, 1f)
                 result.success(null)
             }
+            "setBoostDialogue" -> {
+                boost.enabled = call.argument<Boolean>("enabled") ?: false
+                result.success(null)
+            }
             "setSpeed" -> {
                 val s = (call.argument<Number>("speed"))?.toFloat() ?: 1f
                 player.setPlaybackSpeed(s.coerceIn(0.25f, 4f))
@@ -414,6 +450,7 @@ class ExoVideoPlayer(
                 "audioSampleRate" to (af?.sampleRate ?: -1),
                 "audioBitrate" to (af?.bitrate ?: -1),
                 "droppedFrames" to (vc?.droppedBufferCount ?: 0),
+                "audioEncoded" to audioEncoded,
             )
         )
     }

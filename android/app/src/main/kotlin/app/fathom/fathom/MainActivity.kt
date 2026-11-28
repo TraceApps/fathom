@@ -97,6 +97,8 @@ class MainActivity : AudioServiceActivity() {
         )
         // Downloads: publish to shared storage, Open With, Share.
         SharedFiles(this, flutterEngine.dartExecutor.binaryMessenger)
+        // Boost Dialogue's audio session for the mpv video players.
+        BoostSession(this, flutterEngine.dartExecutor.binaryMessenger)
         // A recreated activity with a video still open: give it the PiP
         // settings (Android 12+ auto-enter) the video set on the old one.
         updatePipParams()

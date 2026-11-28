@@ -22,6 +22,8 @@ import '../widgets/add_to_youtube_playlist.dart';
 import '../widgets/animated_control.dart';
 import '../widgets/youtube_actions.dart';
 import '../widgets/app_spinner.dart';
+import '../services/boost_dialogue.dart';
+import '../widgets/boost_dialogue_tile.dart';
 
 /// A vertical, swipeable Shorts viewer — one Short per full-screen page, swipe
 /// up/down to move. Scoped to the list it was opened from (e.g. a channel's
@@ -143,6 +145,8 @@ class _YoutubeShortsScreenState extends ConsumerState<YoutubeShortsScreen>
     for (final i in keep) {
       if (!_players.containsKey(i)) {
         final player = Player();
+        // Boost Dialogue covers Shorts too (no Audio menu here: the setting).
+        unawaited(setMpvBoostDialogue(player, ref.read(boostDialogueProvider)));
         _players[i] = player;
         _controllers[i] = VideoController(player);
         unawaited(_open(player, i));
@@ -187,6 +191,7 @@ class _YoutubeShortsScreenState extends ConsumerState<YoutubeShortsScreen>
         if (mounted) setState(() => _failed.add(_shorts[index].id));
         return;
       }
+      await mpvBoostReady(player);
       await player.open(Media(url), play: index == _index);
       await player.setVolume(_muted ? 0 : 100);
     } catch (_) {
@@ -246,6 +251,11 @@ class _YoutubeShortsScreenState extends ConsumerState<YoutubeShortsScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(boostDialogueProvider, (_, on) {
+      for (final p in _players.values) {
+        unawaited(setMpvBoostDialogue(p, on));
+      }
+    });
     if (_shorts.isEmpty) {
       return const Scaffold(
         backgroundColor: Colors.black,

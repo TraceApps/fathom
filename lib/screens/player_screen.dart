@@ -52,6 +52,8 @@ import '../widgets/live_record_button.dart';
 import '../widgets/live_info_panel.dart';
 import '../services/live_players.dart';
 import '../services/live_streams.dart';
+import '../services/boost_dialogue.dart';
+import '../widgets/boost_dialogue_tile.dart';
 import '../services/system_pip_controls.dart';
 
 /// Full-screen libmpv-backed player. Direct-streams the original file (mpv
@@ -450,6 +452,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     syncSession.notifyPlayerOpened();
     // Volume is shared and remembered across every player.
     _volume.attach();
+    // Boost Dialogue: applied now (a reclaimed player may carry the old
+    // choice) and again whenever the setting changes (see build).
+    unawaited(setMpvBoostDialogue(_player, ref.read(boostDialogueProvider)));
     _unregisterSleep = ref
         .read(sleepTimerProvider.notifier)
         .register((fade) => fadeOutAndPause(_player, fade));
@@ -1172,10 +1177,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// Also records [at] as the last position seen, so arriving there isn't read
   /// as a jump and broadcast to a SyncPlay group as somebody's seek, however
   /// long the open takes.
-  Future<void> _openAt(String url, Duration at, {bool play = true}) {
+  Future<void> _openAt(String url, Duration at, {bool play = true}) async {
     _lastPos = at;
     _loadedExternalSubtitle = false;
     _fileSubtitleTracks = const [];
+    // Android: on Boost Dialogue's audio session before anything plays.
+    await mpvBoostReady(_player);
     return _player.open(Media(url, start: at > Duration.zero ? at : null),
         play: play);
   }
@@ -1836,6 +1843,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   Widget build(BuildContext context) {
     // Follow SyncPlay commands from the group (experimental, best-effort).
     ref.listen(syncCommandProvider, (_, next) => _applySyncCommand(next));
+    ref.listen(boostDialogueProvider,
+        (_, on) => unawaited(setMpvBoostDialogue(_player, on)));
     // Hand off to a Chromecast: while a cast session is connected, local
     // playback stays paused so audio isn't coming from both the phone and the
     // cast target. Fires on connect, and (via the post-frame guard below) also
@@ -2653,7 +2662,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     }
   }
 
-  Future<void> _showAudioMenu() {
+  Future<void> _showAudioMenu() async {
+    final encoded = await mpvAudioEncoded(_player);
+    final supported = await mpvBoostSupported();
+    if (!mounted) return;
     final l = AppLocalizations.of(context);
     // Named from the server where the two lists line up: it knows the format
     // and channel layout, and that one of them is a commentary, where the
@@ -2674,6 +2686,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       isSelected: (i) => tracks[i].id == current,
       label: (i) => labels[i],
       onSelect: (i) => _player.setAudioTrack(tracks[i]),
+      header: boostDialogueSupported
+          ? BoostDialogueTile(unavailable: encoded, unsupported: !supported)
+          : null,
     );
   }
 
@@ -2761,6 +2776,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     required String Function(T) label,
     required void Function(T) onSelect,
     IconData? Function(T)? actionIcon,
+    Widget? header,
   }) async {
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -2783,6 +2799,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               child: ListView(
                 shrinkWrap: true,
                 children: [
+                  if (header != null) ...[
+                    header,
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                  ],
                   for (final o in options) ...[
                     if (actionIcon?.call(o) != null)
                       const Divider(height: 1, indent: 16, endIndent: 16),

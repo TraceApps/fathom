@@ -172,6 +172,10 @@ class Prefs {
   // straight to an AV receiver instead of decoding to PCM — the desktop mpv
   // path. Off by default: on plain stereo speakers, passthrough is silence.
   final bool audioPassthrough;
+  // Boost Dialogue: lifts quiet speech and tames loud scenes in videos
+  // (lib/services/boost_dialogue.dart). Off by default; the player's Audio
+  // menu changes this same setting.
+  final bool boostDialogue;
   // Force the TV / 10-foot D-pad interface even when the device doesn't report
   // itself as a television (HTPC, desktop-on-a-TV). Applied at next launch.
   final bool forceTvMode;
@@ -452,6 +456,7 @@ class Prefs {
     this.upNextLeadSeconds = 20,
     this.upNextStyle = 'card',
     this.audioPassthrough = false,
+    this.boostDialogue = false,
     this.replayGain = 'off',
     this.replayGainFallback = 0,
     this.forceTvMode = false,
@@ -608,6 +613,7 @@ class Prefs {
     int? upNextLeadSeconds,
     String? upNextStyle,
     bool? audioPassthrough,
+    bool? boostDialogue,
     String? replayGain,
     double? replayGainFallback,
     bool? forceTvMode,
@@ -764,6 +770,7 @@ class Prefs {
         upNextLeadSeconds: upNextLeadSeconds ?? this.upNextLeadSeconds,
         upNextStyle: upNextStyle ?? this.upNextStyle,
         audioPassthrough: audioPassthrough ?? this.audioPassthrough,
+        boostDialogue: boostDialogue ?? this.boostDialogue,
         replayGain: replayGain ?? this.replayGain,
         replayGainFallback: replayGainFallback ?? this.replayGainFallback,
         forceTvMode: forceTvMode ?? this.forceTvMode,
@@ -934,6 +941,7 @@ class Prefs {
         'upNextLeadSeconds': upNextLeadSeconds,
         'upNextStyle': upNextStyle,
         'audioPassthrough': audioPassthrough,
+        'boostDialogue': boostDialogue,
         'replayGain': replayGain,
         'replayGainFallback': replayGainFallback,
         'forceTvMode': forceTvMode,
@@ -1098,6 +1106,7 @@ class Prefs {
         upNextLeadSeconds: (j['upNextLeadSeconds'] as num?)?.toInt() ?? 20,
         upNextStyle: j['upNextStyle'] as String? ?? 'card',
         audioPassthrough: j['audioPassthrough'] as bool? ?? false,
+        boostDialogue: j['boostDialogue'] as bool? ?? false,
         forceTvMode: j['forceTvMode'] as bool? ?? false,
         startupScreen: j['startupScreen'] as String? ?? 'home',
         homeBanner: j['homeBanner'] as String? ?? 'carousel',
