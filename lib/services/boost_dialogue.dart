@@ -9,6 +9,7 @@ import 'package:media_kit/media_kit.dart';
 /// ExoPlayer backend runs natively (android/.../DialogueBoost.kt), kept
 /// identical so both players sound alike (Android's mpv is below):
 ///
+///  0. `aformat`: float samples, so nothing clips between the stages;
 ///  1. `equalizer`: +3 dB at 2.5 kHz (Q 1), where speech is understood;
 ///  2. `acompressor`: 3:1 above -30 dBFS, 10 ms attack, 200 ms release,
 ///     +10 dB makeup, channels linked by their loudest;
@@ -23,6 +24,9 @@ import 'package:media_kit/media_kit.dart';
 /// bitstream to a receiver, mpv disables the filter itself (it can't touch
 /// encoded audio) and the bitstream plays as before.
 const boostDialogueFilter = '@fathomboost:lavfi=['
+    // Float first: on 16-bit input the equalizer would clip loud peaks
+    // before the limiter can catch them.
+    'aformat=sample_fmts=flt|fltp,'
     'equalizer=f=2500:t=q:w=1:g=3,'
     'acompressor=threshold=0.0316:ratio=3:attack=10:release=200'
     ':makeup=3.16:knee=2.82843:link=maximum,'

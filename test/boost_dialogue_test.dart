@@ -108,6 +108,8 @@ void main() {
       String m(String key, String within) =>
           RegExp('$within=[^,\\]]*?\\b$key=([0-9.]+)').firstMatch(f)!.group(1)!;
       expect(f, startsWith('@fathomboost:lavfi=['));
+      // Float before the equalizer, or 16-bit input clips there.
+      expect(f, startsWith('@fathomboost:lavfi=[aformat=sample_fmts=flt|fltp,'));
       expect(n(m('f', 'equalizer')), n(k('EQ_FREQ')));
       expect(n(m('w', 'equalizer')), n(k('EQ_Q')));
       expect(n(m('g', 'equalizer')), n(k('EQ_GAIN_DB')));
