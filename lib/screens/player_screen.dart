@@ -2686,9 +2686,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       isSelected: (i) => tracks[i].id == current,
       label: (i) => labels[i],
       onSelect: (i) => _player.setAudioTrack(tracks[i]),
-      header: boostDialogueSupported
-          ? BoostDialogueTile(unavailable: encoded, unsupported: !supported)
-          : null,
+      header: BoostDialogueTile(unavailable: encoded, unsupported: !supported),
     );
   }
 

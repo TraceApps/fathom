@@ -6,7 +6,6 @@ import '../services/tv_mode.dart';
 import '../api/mdblist_client.dart';
 import '../state/interface_scale.dart';
 import '../l10n/generated/app_localizations.dart';
-import '../services/boost_dialogue.dart';
 
 /// One searchable setting: where it lives and how to find it.
 ///
@@ -101,7 +100,6 @@ List<SettingResult> userSettingsIndex(
     }
     // The choice of player: Android's.
     if (r.title == l.prefsPlayerBackend) return Platform.isAndroid;
-    if (r.title == l.prefsBoostDialogue) return boostDialogueSupported;
     if (r.title == l.searchInterfaceSize) return desktop && !isTvDevice;
     if (needsManage.contains(r.title)) return manage;
     if (r.title == l.browseCustomizeDiscover) return seerr;

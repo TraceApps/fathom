@@ -176,6 +176,48 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "bundled ffmpeg failed to run" }
           Write-Host $info[0]
 
+      # media_kit's own Windows libmpv is a trimmed 2023 build: its ffmpeg has
+      # no acompressor/alimiter, so Boost Dialogue can't run, and it has fallen
+      # behind on decoder and security fixes. Swap in a current full build,
+      # pinned and hash-checked in windows/libmpv.env (same client API; the
+      # functions media_kit calls are all there). A changed download fails the
+      # build instead of reaching users.
+      - name: Bundle libmpv
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $pin = @{}
+          foreach ($line in Get-Content windows\libmpv.env) {
+            if ($line -match '^(\w+)=(.+)$') { $pin[$Matches[1]] = $Matches[2].Trim() }
+          }
+          $tag = $pin['LIBMPV_TAG']; $asset = $pin['LIBMPV_ASSET']
+          $sha = $pin['LIBMPV_SHA256'].ToLower()
+          if (-not $tag -or -not $asset -or -not $sha) { throw "windows/libmpv.env is incomplete" }
+          Invoke-WebRequest "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$tag/$asset" -OutFile $asset
+          $got = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $sha) { throw "libmpv download checksum mismatch: $got" }
+          & 7z x -y -olibmpv-dl $asset | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "could not unpack $asset" }
+          $out = "build\windows\x64\runner\Release"
+          # Replace media_kit's copy where it already sits; if it ever moves or
+          # is renamed, fail rather than ship two.
+          if (-not (Test-Path "$out\libmpv-2.dll")) { throw "media_kit's libmpv-2.dll is not in $out" }
+          Copy-Item "libmpv-dl\libmpv-2.dll" "$out\libmpv-2.dll" -Force
+          # The filters Boost Dialogue uses must be in it.
+          $bytes = [System.IO.File]::ReadAllBytes("$out\libmpv-2.dll")
+          $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+          foreach ($f in 'acompressor', 'Audio lookahead limiter', 'equalizer') {
+            if (-not $text.Contains($f)) { throw "bundled libmpv lacks $f" }
+          }
+          Set-Content "$out\libmpv-SOURCE.txt" @"
+          libmpv-2.dll is mpv's library with FFmpeg (GPLv3 or later), the build by
+          shinchiro, bundled so Fathom plays video with current decoders and can
+          run Boost Dialogue's audio filters.
+          Build: https://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/$tag
+          Sources: https://github.com/mpv-player/mpv and https://ffmpeg.org
+          "@
+          Get-Item "$out\libmpv-2.dll" | Format-Table Name, Length
+
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
