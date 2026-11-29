@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="An all-in-one desktop client for Jellyfin, with a built-in YouTube client, Seerr requests, and internet radio.">
+        <meta name="description" content="An all-in-one Jellyfin client for desktop and Android, with Seerr requests, a built-in YouTube client, Sonarr, Radarr and Lidarr, and internet radio.">
       
       
       
@@ -848,6 +848,7 @@
 
 <h1 id="updates-and-channels">Updates and channels<a class="headerlink" href="#updates-and-channels" title="Permanent link">&para;</a></h1>
 <p>Fathom updates itself. On Linux it swaps the AppImage in place and relaunches; on Windows it replaces the install folder and relaunches (this works the same way whether you installed via the <code>.exe</code> installer or just extracted the zip, both land in a folder Fathom owns); on Android it downloads the APK and hands it to the system installer (you confirm the prompt, granting "install unknown apps" the first time). You can also just download a newer build from <a href="https://github.com/TraceApps/fathom/releases">Releases</a> at any time.</p>
+<p>On Linux this works for the AppImage. A Nix or source build shows <strong>View on GitHub</strong> instead: update it the way you installed it (<code>nix run</code> or <code>nix build</code> again, or a new build).</p>
 <p>Open <strong>Settings → Updates</strong> to check manually, choose a channel, and turn automatic checking on or off. When it is on, pick how often it checks: every launch, daily, or weekly (a daily or weekly check also runs in the background while the app stays open, so you do not have to relaunch to pick it up).</p>
 <h2 id="channels">Channels<a class="headerlink" href="#channels" title="Permanent link">&para;</a></h2>
 <table>
@@ -877,7 +878,7 @@
 </ul>
 <div class="admonition note">
 <p class="admonition-title">Safe by design</p>
-<p>Before installing, Fathom verifies the download's size and, on Linux, that the AppImage matches your machine's architecture. If something is wrong (a truncated download, or a mismatched build), it keeps your working version and reports the problem instead of installing a broken file.</p>
+<p>Before installing, Fathom checks the download's size and checksum against the release and, on Linux, that the AppImage matches your machine's architecture. If something is wrong (a truncated download, or a mismatched build), it keeps your working version and reports the problem instead of installing a broken file.</p>
 </div>
 <h2 id="update-did-not-relaunch-or-will-not-start">Update did not relaunch, or will not start<a class="headerlink" href="#update-did-not-relaunch-or-will-not-start" title="Permanent link">&para;</a></h2>
 <p>Almost always this is a download that was grabbed mid-publish, or a wrong-architecture file from an older build. See <a href="../troubleshooting/#updating">Troubleshooting → Updating</a> for the fix.</p>
@@ -901,7 +902,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 17, 2026 01:30:35 UTC">October 17, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 29, 2026 10:44:52 UTC">November 29, 2026</span>
   </span>
 
     
