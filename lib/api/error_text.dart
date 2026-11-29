@@ -26,6 +26,8 @@ String errorText(Object error) {
   if (e is String) return e;
   if (e is DioException) return dioErrorText(e);
   if (e is SocketException) return tr.errLostConnection;
+  // "Connection closed while receiving data": the same thing, mid-transfer.
+  if (e is HttpException) return tr.errLostConnection;
   if (e is TimeoutException) return tr.errTimeout;
   if (e is TlsException) return tr.errCertificate;
   // `throw Exception('...')`: words of ours, behind Dart's own prefix.

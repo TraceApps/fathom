@@ -74,6 +74,12 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge"/>
+        <!-- Keeps YouTube downloads (fetched and merged inside Fathom) going
+             while Fathom is off screen; see DownloadKeepAlive.kt. -->
+        <service
+            android:name="app.fathom.fathom.DownloadKeepAliveService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false"/>
         <!-- audio_service: the media session foreground service + media-button
              receiver that drive the notification and lock-screen controls. -->
         <service

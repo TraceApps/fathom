@@ -97,6 +97,8 @@ class MainActivity : AudioServiceActivity() {
         )
         // Downloads: publish to shared storage, Open With, Share.
         SharedFiles(this, flutterEngine.dartExecutor.binaryMessenger)
+        // Keeps YouTube downloads going while Fathom is off screen.
+        DownloadKeepAlive(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         // Boost Dialogue's audio session for the mpv video players.
         BoostSession(this, flutterEngine.dartExecutor.binaryMessenger)
         // A recreated activity with a video still open: give it the PiP

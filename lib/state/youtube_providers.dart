@@ -22,6 +22,7 @@ import '../services/youtube_search_params.dart';
 import '../models/youtube_download.dart';
 import '../services/youtube_download.dart';
 import '../services/diagnostics.dart';
+import '../services/download_keepalive.dart';
 import '../services/shared_files.dart';
 import '../services/sponsorblock.dart';
 import '../models/app_notification.dart';
@@ -1382,8 +1383,10 @@ final ffmpegAvailableProvider =
 
 /// Downloads, live and finished.
 ///
-/// Only completed ones persist: an interrupted download leaves no resumable
-/// file, so restoring it would be a row that can only be deleted.
+/// They work the way the Jellyfin ones do: on Android a download carries on
+/// with Fathom off screen (a foreground service keeps it alive, see
+/// [DownloadKeepAlive]), one still under way when Fathom was closed starts
+/// again when it opens, and a failed one stays listed with Retry.
 class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
   static const _key = 'fathom_youtube_downloads';
 
@@ -1398,32 +1401,120 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
         for (final e in (jsonDecode(raw) as List).whereType<Map>())
           YoutubeDownload.fromJson(Map<String, dynamic>.from(e)),
       ];
-      // Drop any whose file has since been moved or deleted from outside the
-      // app, rather than listing downloads that aren't there.
+      // Drop finished ones whose file has since been moved or deleted from
+      // outside the app, rather than listing downloads that aren't there.
       final kept = [
         for (final d in list)
-          if (d.filePath != null && File(d.filePath!).existsSync()) d,
+          if (d.status != YtDownloadStatus.done ||
+              (d.filePath != null && File(d.filePath!).existsSync()))
+            d,
       ];
       unawaited(_publishHidden());
+      // Ones still under way when Fathom was closed start again, once the
+      // list is in place (start() waits for it).
+      if (kept.any((d) => d.status == YtDownloadStatus.queued)) {
+        unawaited(Future(_resumeUnfinished));
+      }
       return kept;
     } catch (_) {
       return const [];
     }
   }
 
-  Future<void> _persistCompleted(List<YoutubeDownload> all) async {
-    final done = [
+  /// Saves what's worth keeping (see [YoutubeDownload.keep]). Only when that
+  /// changes: progress ticks many times a second and needn't be written.
+  String _saved = '';
+  Future<void> _persist(List<YoutubeDownload> all) async {
+    final json = jsonEncode([
       for (final d in all)
-        if (d.status == YtDownloadStatus.done) d,
-    ];
-    await ref.read(secureStorageProvider).write(
-        key: _key, value: jsonEncode([for (final d in done) d.toJson()]));
+        if (d.keep) d.toJson(),
+    ]);
+    if (json == _saved) return;
+    _saved = json;
+    await ref.read(secureStorageProvider).write(key: _key, value: json);
   }
 
   void _set(List<YoutubeDownload> next) {
     state = AsyncData(next);
-    unawaited(_persistCompleted(next));
+    unawaited(_persist(next));
+    _keepAlive(next);
   }
+
+  /// Runs Android's download service while anything is under way, its
+  /// notification showing what and how far; ends it with the last one.
+  void _keepAlive(List<YoutubeDownload> all) {
+    final active = [
+      for (final d in all)
+        if (d.isActive) d,
+    ];
+    if (active.isEmpty) {
+      unawaited(DownloadKeepAlive.stop());
+      return;
+    }
+    final running = active.firstWhere(
+        (d) => d.status != YtDownloadStatus.queued,
+        orElse: () => active.first);
+    final p = running.progress;
+    unawaited(DownloadKeepAlive.update(
+      active.length == 1
+          ? tr.notifDownloading
+          : tr.notifDownloadingCount(active.length),
+      running.title,
+      p == null ? null : (p * 100).floor().clamp(0, 100),
+    ));
+  }
+
+  /// Picks up downloads that were under way when Fathom was last closed.
+  /// Their scratch files went with them, so each starts from the beginning.
+  Future<void> _resumeUnfinished() async {
+    await future;
+    await _clearScratch();
+    for (final d in _current) {
+      if (d.status == YtDownloadStatus.queued && d.options != null) {
+        // Not awaited: start() runs the whole download. Each takes its slot
+        // as it starts, so the limit still holds and the rest wait in line.
+        unawaited(_startEntry(d));
+      }
+    }
+  }
+
+  /// Removes the scratch files (".fathom-*") a download leaves while it
+  /// runs, when none is running: what's left is from one cut short.
+  Future<void> _clearScratch() async {
+    if (_cancels.isNotEmpty) return;
+    for (final kind in YtDownloadKind.values) {
+      try {
+        final dir = await ref.read(youtubeDownloadDirProvider(kind).future);
+        if (!dir.existsSync()) continue;
+        for (final f in dir.listSync().whereType<File>()) {
+          final name = f.path.split(RegExp(r'[/\\]')).last;
+          if (name.startsWith('.fathom-')) f.deleteSync();
+        }
+      } catch (e) {
+        Diagnostics.instance.add('downloads', 'clearing scratch files: $e');
+      }
+    }
+  }
+
+  /// Downloads [videoId] again, after it failed.
+  Future<void> retry(String videoId) async {
+    await future;
+    final d = entryFor(videoId);
+    if (d == null || d.isActive || d.status == YtDownloadStatus.done) return;
+    unawaited(_startEntry(d));
+  }
+
+  Future<void> _startEntry(YoutubeDownload d) => start(
+        YoutubeVideo(
+          id: d.id,
+          title: d.title,
+          author: d.author,
+          url: d.videoUrl,
+          thumbnailUrl: d.thumbnailUrl,
+        ),
+        options: d.options ?? const YtDownloadOptions(),
+        again: true,
+      );
 
   List<YoutubeDownload> get _current => state.asData?.value ?? const [];
 
@@ -1545,6 +1636,7 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
   Future<void> start(
     YoutubeVideo video, {
     YtDownloadOptions options = const YtDownloadOptions(),
+    bool again = false,
   }) async {
     // Wait for build() before touching state.
     //
@@ -1557,7 +1649,11 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
 
     // Already here, or already running: don't start a second copy.
     final existing = entryFor(video.id);
-    if (existing != null && (existing.isActive || existing.status == YtDownloadStatus.done)) {
+    if (existing != null &&
+        ((existing.isActive && !again) ||
+            existing.status == YtDownloadStatus.done ||
+            _cancels.containsKey(video.id) ||
+            _pending.any((p) => p.$1.id == video.id))) {
       return;
     }
 
@@ -1566,7 +1662,9 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
     final limit = ref.read(preferencesProvider).asData?.value
             .youtubeMaxConcurrentDownloads ??
         2;
-    final running = _current.where((d) => d.isActive).length;
+    // Counted by what's really running: rows waiting to be picked up again
+    // after a restart are listed as queued but hold no slot.
+    final running = _cancels.length;
     final queued = running >= limit;
 
     final entry = YoutubeDownload(
@@ -1576,6 +1674,7 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
       thumbnailUrl: video.thumbnailUrl,
       status: queued ? YtDownloadStatus.queued : YtDownloadStatus.downloading,
       stage: queued ? '' : 'video',
+      options: options,
     );
     _set([entry, ..._current.where((d) => d.id != video.id)]);
 
@@ -1645,7 +1744,7 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
                 status: e.type == DioExceptionType.cancel
                     ? YtDownloadStatus.cancelled
                     : YtDownloadStatus.failed,
-                error: e.type == DioExceptionType.cancel ? null : e.message,
+                error: e.type == DioExceptionType.cancel ? null : errorText(e),
               ));
     } catch (e) {
       _update(video.id,
@@ -1655,6 +1754,18 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
       // Saying so comes after, and apart: the file is saved whatever happens
       // to the message about it. Inside the download's own error handling, a
       // failure here turned a finished download into a failed one.
+      // On Android a notification of its own, as the Jellyfin downloads post
+      // (the in-app one below doesn't reach the shade with Fathom closed).
+      final end = entryFor(video.id)?.status;
+      final notify =
+          ref.read(preferencesProvider).asData?.value.notifDownloads ?? true;
+      if (notify && end == YtDownloadStatus.done) {
+        unawaited(DownloadKeepAlive.finished(
+            video.id, tr.notifDownloadComplete, video.title));
+      } else if (notify && end == YtDownloadStatus.failed) {
+        unawaited(DownloadKeepAlive.finished(
+            video.id, tr.notifDownloadFailed, video.title));
+      }
       if (finished) {
         try {
           await pushAppNotification(ref,
@@ -1687,8 +1798,17 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
     // A queued download has no request to abort, so drop it from the waiting
     // list or it would start later despite being cancelled.
     _pending.removeWhere((p) => p.$1.id == videoId);
-    _cancels[videoId]?.cancel('cancelled');
-    _cancels.remove(videoId);
+    final running = _cancels.remove(videoId);
+    if (running != null) {
+      running.cancel('cancelled');
+      return;
+    }
+    // Nothing running to report back (one waiting its turn, or waiting to be
+    // picked up again): say it's cancelled here, or the row would stay
+    // "waiting", and keep the download service running, for good.
+    if (entryFor(videoId)?.isActive ?? false) {
+      _update(videoId, (d) => d.copyWith(status: YtDownloadStatus.cancelled));
+    }
   }
 
   /// Removes the row. [deleteFile] also removes what was downloaded — kept
