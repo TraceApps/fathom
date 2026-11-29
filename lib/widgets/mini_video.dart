@@ -265,11 +265,12 @@ class _MiniCardState extends ConsumerState<_MiniCard> {
                             fontSize: 12,
                             fontWeight: FontWeight.w600)),
                   ),
-                  _IconDot(
-                    icon: Icons.open_in_new_rounded,
-                    tooltip: l.playerPopOut,
-                    onTap: () => ref.read(popoutProvider.notifier).enter(),
-                  ),
+                  if (popoutAvailable)
+                    _IconDot(
+                      icon: Icons.open_in_new_rounded,
+                      tooltip: l.playerPopOut,
+                      onTap: () => ref.read(popoutProvider.notifier).enter(),
+                    ),
                   _IconDot(
                     icon: Icons.close_rounded,
                     tooltip: l.commonClose,
