@@ -1052,7 +1052,14 @@ class _DownloadRow extends ConsumerWidget {
         // The whole point of downloading is watching it later, offline. Tapping
         // the row plays the file from disk rather than re-streaming it, unless
         // a bulk selection is in progress, where a tap toggles instead.
-        onTap: selecting ? onToggle : (playable ? play : null),
+        // A failed one is tried again, as on the Jellyfin downloads.
+        onTap: selecting
+            ? onToggle
+            : playable
+                ? play
+                : d.status == YtDownloadStatus.failed
+                    ? () => n.retry(d.id)
+                    : null,
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Row(
@@ -1131,7 +1138,13 @@ class _DownloadRow extends ConsumerWidget {
                   icon: const Icon(Icons.close_rounded),
                   onPressed: () => n.cancel(d.id),
                 )
-              else
+              else ...[
+                if (d.status == YtDownloadStatus.failed)
+                  IconButton(
+                    tooltip: l.commonRetry,
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: () => n.retry(d.id),
+                  ),
                 Builder(builder: (btnContext) {
                   return IconButton(
                     tooltip: l.commonMore,
@@ -1149,6 +1162,7 @@ class _DownloadRow extends ConsumerWidget {
                     },
                   );
                 }),
+              ],
             ],
           ),
         ),

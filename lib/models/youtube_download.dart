@@ -1,3 +1,5 @@
+import '../services/youtube_download.dart' show YtDownloadOptions;
+
 /// Where a download has got to.
 enum YtDownloadStatus { queued, downloading, merging, done, failed, cancelled }
 
@@ -25,6 +27,10 @@ class YoutubeDownload {
   final int watchPositionSeconds;
   final int watchDurationSeconds;
 
+  /// How it was asked for: kept with an unfinished download so it can start
+  /// again, or be retried, the same way. Null on rows saved before this.
+  final YtDownloadOptions? options;
+
   const YoutubeDownload({
     required this.id,
     required this.title,
@@ -38,6 +44,7 @@ class YoutubeDownload {
     this.bytes = 0,
     this.watchPositionSeconds = 0,
     this.watchDurationSeconds = 0,
+    this.options,
   });
 
   Duration get watchPosition => Duration(seconds: watchPositionSeconds);
@@ -77,10 +84,19 @@ class YoutubeDownload {
         bytes: bytes ?? this.bytes,
         watchPositionSeconds: watchPositionSeconds ?? this.watchPositionSeconds,
         watchDurationSeconds: watchDurationSeconds ?? this.watchDurationSeconds,
+        options: options,
       );
 
-  /// Only completed downloads are stored: an interrupted one has no partial
-  /// file to resume, so remembering it would just be a dead row.
+  /// The YouTube page it came from, to resolve its streams again.
+  String get videoUrl => 'https://www.youtube.com/watch?v=$id';
+
+  /// Finished ones, and unfinished ones too (with how they were asked for):
+  /// one still under way when Fathom was closed starts again when it opens,
+  /// and a failed one keeps its Retry. A cancelled one isn't kept.
+  bool get keep =>
+      status == YtDownloadStatus.done ||
+      (options != null && (isActive || status == YtDownloadStatus.failed));
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
@@ -90,6 +106,12 @@ class YoutubeDownload {
         'bytes': bytes,
         'watchPositionSeconds': watchPositionSeconds,
         'watchDurationSeconds': watchDurationSeconds,
+        if (status != YtDownloadStatus.done) ...{
+          // Under way counts as unfinished: it starts again on the next open.
+          'status': status == YtDownloadStatus.failed ? 'failed' : 'unfinished',
+          if (error != null) 'error': error,
+          if (options != null) 'options': options!.toJson(),
+        },
       };
 
   factory YoutubeDownload.fromJson(Map<String, dynamic> j) => YoutubeDownload(
@@ -99,7 +121,15 @@ class YoutubeDownload {
         thumbnailUrl: j['thumbnailUrl'] as String? ?? '',
         watchPositionSeconds: (j['watchPositionSeconds'] as num?)?.toInt() ?? 0,
         watchDurationSeconds: (j['watchDurationSeconds'] as num?)?.toInt() ?? 0,
-        status: YtDownloadStatus.done,
+        status: switch (j['status']) {
+          'failed' => YtDownloadStatus.failed,
+          'unfinished' => YtDownloadStatus.queued,
+          _ => YtDownloadStatus.done,
+        },
+        error: j['error'] as String?,
+        options: j['options'] is Map
+            ? YtDownloadOptions.fromJson(Map<String, dynamic>.from(j['options'] as Map))
+            : null,
         filePath: j['filePath'] as String?,
         bytes: (j['bytes'] as num?)?.toInt() ?? 0,
       );

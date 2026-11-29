@@ -7337,6 +7337,15 @@
   "@notifDownloading": {
     "description": "OS notification title while a download is in progress."
   },
+  "notifYoutubeDownloadsChannel": "YouTube Downloads",
+  "@notifYoutubeDownloadsChannel": {
+    "description": "Name of the Android notification channel for YouTube download progress and results, shown in Android's app notification settings."
+  },
+  "notifDownloadingCount": "Downloading {count} videos",
+  "@notifDownloadingCount": {
+    "description": "Title of the ongoing notification while several YouTube downloads are under way; the first one's title is shown under it.",
+    "placeholders": { "count": { "type": "int" } }
+  },
   "notifDownloadFailed": "Download failed",
   "@notifDownloadFailed": {
     "description": "OS notification title when a download fails."
