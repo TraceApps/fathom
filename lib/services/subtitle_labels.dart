@@ -1,5 +1,6 @@
 import '../l10n/generated/app_localizations.dart';
 import '../models/base_item.dart';
+import 'track_languages.dart';
 
 /// Naming subtitle and audio tracks, and telling apart the subtitle tracks the
 /// app can draw itself.
@@ -71,6 +72,18 @@ bool isImageSubtitleCodec(String? codec) {
 /// one (a commentary says so), otherwise the language spelled out, followed by
 /// the format and channel layout. The player reports little more than a
 /// language code, so without this a film with a commentary listed "en" twice.
+/// A track's name when the server's isn't to hand: the file's own label, its
+/// language by name, or "Track 2" (never a bare "und", the code for a
+/// language nobody recorded). [index] counts from 0.
+String plainTrackName(
+    AppLocalizations l, String label, String language, int index) {
+  final named = label.trim();
+  if (named.isNotEmpty) return named;
+  final code = language.trim();
+  if (code.isNotEmpty && code != 'und') return languageName(l, code);
+  return l.playerTrackNumber('${index + 1}');
+}
+
 String serverAudioLabel(AppLocalizations l, AudioStream s) {
   final title = s.title?.trim();
   final name = (title != null && title.isNotEmpty)

@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +21,7 @@ class PopoutController extends Notifier<bool> {
   bool build() => false;
 
   Future<void> enter() async {
-    if (state) return;
+    if (state || !popoutAvailable) return;
     try {
       _prevSize = await windowManager.getSize();
       // A maximized or fullscreen window ignores setSize on Wayland/KWin, so the
@@ -59,6 +60,11 @@ class PopoutController extends Notifier<bool> {
     state = false;
   }
 }
+
+/// Only a desktop has a window to pop out. On Android the mode would cover the
+/// whole app with the video and nothing to shrink, so it isn't offered.
+bool get popoutAvailable =>
+    Platform.isLinux || Platform.isWindows || Platform.isMacOS;
 
 final popoutProvider =
     NotifierProvider<PopoutController, bool>(PopoutController.new);

@@ -40,6 +40,7 @@ import '../state/sleep_timer.dart';
 import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/app_spinner.dart';
 import '../services/system_pip_controls.dart';
+import '../services/subtitle_labels.dart';
 
 /// Whether the native Media3 ExoPlayer backend should handle playback, given the
 /// user's `playerBackend` preference. Android only.
@@ -340,12 +341,69 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     });
   }
 
+  /// The server's description of the file's audio and subtitle tracks, to
+  /// name them in the menus as the other player does ("English (DTS 5.1)")
+  /// rather than by the bare language code the file carries ("und").
+  List<AudioStream> _serverAudio = const [];
+  List<SubtitleStream> _serverSubtitles = const [];
+
+  Future<void> _loadTrackNames(JellyfinClient client, Session session) async {
+    if (widget.item.audioStreams.isNotEmpty ||
+        widget.item.subtitleStreams.isNotEmpty) {
+      _serverAudio = widget.item.audioStreams;
+      _serverSubtitles = widget.item.subtitleStreams;
+      return;
+    }
+    try {
+      final fresh = await client
+          .getItem(
+            baseUrl: session.baseUrl,
+            userId: session.userId,
+            token: session.accessToken,
+            itemId: widget.item.id,
+          )
+          .timeout(const Duration(seconds: 5));
+      if (!mounted) return;
+      setState(() {
+        _serverAudio = fresh.audioStreams;
+        _serverSubtitles = fresh.subtitleStreams;
+      });
+    } catch (_) {
+      // The tracks keep the names the file gives them.
+    }
+  }
+
+  /// The menu's names for [tracks]: the server's, when it lists the same
+  /// number of them (a transcode can hand the player a different set, and a
+  /// wrong name is worse than a plain one); otherwise the file's own label,
+  /// its language by name, or "Track 2". Repeats are numbered.
+  List<String> _trackNames(AppLocalizations l, List<ExoTrack> tracks,
+      {required bool subtitle}) {
+    final inFile = subtitle
+        ? [
+            for (final s in _serverSubtitles)
+              if (!s.isExternal) s
+          ]
+        : const <SubtitleStream>[];
+    final names = <String>[
+      for (var i = 0; i < tracks.length; i++)
+        if (!subtitle && _serverAudio.length == tracks.length)
+          serverAudioLabel(l, _serverAudio[i])
+        else if (subtitle && inFile.length == tracks.length)
+          serverSubtitleLabel(l, inFile[i])
+        else
+          plainTrackName(l, tracks[i].label, tracks[i].language, i),
+    ];
+    return numberRepeats(names);
+  }
+
   Future<void> _start() async {
     final session = ref.read(sessionControllerProvider).asData?.value;
     if (session == null) return;
     _session = session;
     final client = ref.read(jellyfinClientProvider);
     _client = client; // for dispose()
+    if (!_isLive) unawaited(_loadTrackNames(client, session));
     try {
       // Live TV opens a tuner (which must be handed back on exit) and never
       // resumes or reports progress; VOD opens a normal stream and does both.
@@ -1417,6 +1475,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
         subtitle ? _controller.textTracks.value : _controller.audioTracks.value;
     final scheme = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context);
+    final names = _trackNames(l, tracks, subtitle: subtitle);
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: scheme.surfaceContainerHigh,
@@ -1452,10 +1511,10 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
                   Navigator.of(ctx).pop();
                 },
               ),
-            for (final t in tracks)
+            for (final (i, t) in tracks.indexed)
               ListTile(
                 autofocus: t.selected,
-                title: Text(t.label.isEmpty ? t.language : t.label),
+                title: Text(names[i]),
                 trailing: t.selected
                     ? Icon(Icons.check_rounded, color: scheme.primary)
                     : null,
