@@ -41,7 +41,7 @@ Closing the window mid-playback races libmpv's callback teardown against the Flu
 
 ### InnerTube, with a known wall
 
-The YouTube client pairs youtube_explode_dart with a small InnerTube client for search and channels. The InnerTube `/player` endpoint is bot-gated (needs a po_token), so features that depend on it (storyboards, for example) are deliberately not built on it.
+The YouTube client talks to InnerTube itself for search, browse and `/next` (`youtube_innertube.dart`). Streams come from InnerTube's `/player` too: YouTube bot-gates most clients there, but the VISIONOS client with a fresh visitorData gets direct streams without a po_token (`youtube_streams.dart`). youtube_explode_dart is the fallback when that fails. Features that need a po_token (storyboards, for example) are deliberately not built.
 
 ### Unexplained UI bugs are usually layout assertions
 

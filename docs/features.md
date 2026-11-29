@@ -13,10 +13,10 @@
 - **Playlists**: your Jellyfin playlists, in the order you set (drag to reorder, or **Move Up** and **Move Down** on a TV). One can mix movies, episodes and songs. Create one on the **Playlists** page or with **Add to Playlist** in any title's context menu; **Rename Playlist** and **Delete Playlist** are under **⋮** on its page. Jellyfin lists a Playlists folder among your libraries; Fathom leaves it out of **Libraries**, since **Playlists** has a place of its own, and any playlist, wherever you find it (search, Favorites), opens as its list of items. **Play** starts at the top and goes through the list, **Shuffle** plays it in a random order, and tapping an item plays on from there. Movies and episodes follow one another in the player, where **Previous**, **Next** and the Up Next prompt step through the playlist, not the show; turn off **Autoplay Next** (**Settings → Player**) to stop after each. Songs play as a music queue. A list that mixes them plays in its own order all the same: the music player takes the songs, and the video player opens for the movie or episode after them (while Fathom is on screen; music playing in the background doesn't start a video by itself). An item added twice shows, and plays, twice, and each copy can be moved or removed by itself.
 - **Continue Watching that follows what you watch**: one card per show, whether you stopped part-way through an episode or finished one and the next is waiting, ordered by what you actually watched most recently. A half-watched episode you abandoned long ago gives way to where you really are in the show, and a new episode of a show you were caught up on goes near the front the day it arrives.
 - **Tidy up Continue Watching**: **Remove from Continue Watching** in a card's context menu takes that show or film off the row until you watch it again. If it had a resume point, that is cleared on the server too, so Jellyfin's other apps agree. Nothing is marked watched.
-- **Home banner**: the banner at the top of Home mixes a few things you are in the middle of with what was added recently.
+- **Home banner**: the banner at the top of Home mixes a few things you are in the middle of with what was added recently. Pick its style (**Carousel**, **Detailed**, or **Hidden**) with **Home Banner** under **Settings → Home**.
 - **What's downloading and what's coming**: with [Sonarr, Radarr or Lidarr](#sonarr-radarr-and-lidarr) connected, Home gains two rows, **Downloading Now** and **Coming This Week**.
 - **Movie Night Wheel**: when nobody can decide, spin for it. Open it from the **Watchlist** page, or from a SyncPlay session so a group can decide together. It starts with everything on your Watchlist; add other movies and shows with **Add from Your Library**, and untick any you'd rather skip tonight. Narrow it with **Unwatched**, **Under 2 Hours** or a genre, then pick a mode: **Last One Standing** knocks a title out on every spin, **Single Spin** takes the first result, and **Best of 3** wants a title to win twice. From the winner, **Play** starts it (a show starts at its Next Up episode, or the first one), and you can put it on or take it off the Watchlist. The mode and the titles you untick are remembered; the filters start fresh each time.
-- **Music**: albums, a play queue, now playing (with a mini player along the bottom while you browse, and **Stop** on it to end the music, or YouTube audio, and put it away), shuffle and repeat, synced lyrics with an online fallback, and scrobbling. The now-playing screen flips between artwork and lyrics.
+- **Music**: albums, a play queue, now playing (with a mini player along the bottom while you browse, and **Stop** on it to end the music, or YouTube audio, and put it away), shuffle and repeat, synced lyrics with an online fallback, and scrobbling. The now-playing screen flips between artwork and lyrics. **Volume Leveling** (**Settings → Audio & Subtitles**) plays songs at a similar loudness, **Per Track** or **Per Album**, from the levels stored in your files.
 - **Live TV and DVR**: a channel list, an EPG guide, recording with series rules, and tuner and guide-provider setup.
 
 ## The player
@@ -24,26 +24,28 @@
 The same player drives Jellyfin and [YouTube](youtube.md): one control bar, one seek bar (with chapter and skip markers), the same speed control, track pickers, and keyboard shortcuts, so nothing feels bolted on.
 
 - **mpv-grade playback** through media_kit and libmpv: direct play with a transcode fallback, hardware decoding, and proper subtitle and audio track selection.
+- **Two video engines on Android**: **Video Player (Android)** under **Settings → Player** picks **ExoPlayer (native, 4K/HDR)**, which plays 4K and HDR smoothly and is the default on a TV, or **media_kit (libmpv)**, the default on phones and tablets.
 - **Click or tap the picture**: a click plays or pauses. On a touchscreen, a tap first brings the controls up, and a tap with them showing plays or pauses. Double-tap the left or right side to skip back or forward, and the middle for fullscreen.
-- **Picture in picture**: shrink a video into a floating mini player and keep browsing, or pop it out to a resizable, always-on-top window. The mini player button is there in fullscreen too, and leaves fullscreen first. On Android phones and tablets, leaving Fathom while a Jellyfin or YouTube video is open (going home, or switching apps from recents or the taskbar) floats it into the system's picture-in-picture window, with its own back, Play/Pause, and forward buttons. Expanding the window brings back the player as you left it, in or out of fullscreen. A video docked in the mini player doesn't float when you leave. If nothing floats, check that picture-in-picture is allowed for Fathom in Android's settings (Apps > Fathom, or Special app access > Picture-in-picture).
+- **Picture in picture**: shrink a video into a floating mini player and keep browsing, or, on a computer, pop it out to a resizable, always-on-top window. The mini player button is there in fullscreen too, and leaves fullscreen first. On Android phones and tablets, leaving Fathom while a Jellyfin or YouTube video is open (going home, or switching apps from recents or the taskbar) floats it into the system's picture-in-picture window, with its own back, Play/Pause, and forward buttons. Expanding the window brings back the player as you left it, in or out of fullscreen. A video docked in the mini player doesn't float when you leave. If nothing floats, check that picture-in-picture is allowed for Fathom in Android's settings (Apps > Fathom, or Special app access > Picture-in-picture).
 - **Up Next**: for an episode that has a next one (or a video with one after it in a playlist), an Up Next card or compact Netflix-style pill appears during the credits and rolls into the next episode. Pick the style, and how long it waits before auto-skipping (the whole credits or a short countdown), under **Settings → Player**, or turn **Autoplay Next** off and use its Play Now button.
-- **Audio passthrough (desktop)**: bitstream Dolby Digital, DTS, and Dolby Atmos straight to an AV receiver instead of decoding to stereo.
+- **Audio passthrough**: bitstream Dolby Digital, DTS, and Dolby Atmos straight to an AV receiver instead of decoding to stereo. Turn on **Audio Passthrough** under **Settings → Player** (on Android, ExoPlayer does this by itself when the TV or receiver takes it).
+- **Skip intros and credits**: **Auto-Skip Intros** and **Auto-Skip Credits** (**Settings → Player**) skip them without a tap, when your server has a Media Segments provider. On a computer, **Smooth Motion (Display Sync)** paces video to the monitor to cut judder.
 - **Boost Dialogue**: makes speech easier to hear and evens out loud scenes, for late nights and small speakers. Quiet dialogue comes up and loud scenes come down, with a ceiling so nothing clips. Turn it on under **Settings → Audio & Subtitles**, or from the **Audio** menu in the player (in the YouTube player too); either way it's remembered. It works on movies, shows, Live TV, and YouTube (Shorts too), on Android (both video engines; Android 9 or later with media_kit), Linux, and Windows. It can't change surround sound sent to a receiver untouched (passthrough): the Audio menu says so when that's what's playing. It never turns the volume up past 100%.
-- **Tune it to taste**: video fit, playback speed, a control bar you can style (glass, dark, or plain), remappable keyboard shortcuts, and scrub-preview thumbnails.
+- **Tune it to taste**: video fit, playback speed, a **Control Bar** you can style (**Glass**, **Dark Glass**, or **No Glass**), remappable keyboard shortcuts, and scrub-preview thumbnails.
 - **Foldable phones**: half-fold the phone with the crease across the screen (tabletop) and the video takes the standing half, with the controls on the flat half. The YouTube player does the same, in its watch page and in fullscreen.
 
 ### Subtitles and audio tracks
 
-- **Every kind of subtitle**: text subtitles (SRT, ASS, WebVTT, MP4 text) are drawn by Fathom in the size, colour, and background you set under **Settings → Audio & Subtitles**. Picture-based subtitles from discs (Blu-ray PGS, DVD VobSub, DVB) are drawn by the player itself, since they are images rather than text.
+- **Every kind of subtitle**: text subtitles (SRT, ASS, WebVTT, MP4 text) are drawn by Fathom in the size, color, and background you set under **Settings → Audio & Subtitles**. Picture-based subtitles from discs (Blu-ray PGS, DVD VobSub, DVB) are drawn by the player itself, since they are images rather than text.
 - **Subtitles beside the video**: a subtitle file stored next to the video on your server, including one a subtitle plugin downloaded, shows in the subtitle menu and loads when you pick it.
 - **Tracks you can tell apart**: subtitle and audio tracks are named from what the server knows about them, for example **English (Forced, SRT)**, **English (Picture, PGS)**, **English (External, SRT)**, or **English (DTS-HD MA 5.1)**. Tracks that would otherwise look the same are numbered. A forced track only captions foreign-language dialogue, so it stays quiet during the rest.
 - **Search Subtitles Online**: the last row of the subtitle menu searches the subtitle provider installed on your Jellyfin server (such as the OpenSubtitles plugin) and adds the one you pick straight to the video. Matches for your exact file come first. It searches your preferred subtitle language, or your device's language if you have not set one, and **Change Language** searches another. It needs a subtitle provider plugin on the server, and is shown to administrators and to accounts allowed to manage subtitles.
 
 ### Playback Info
 
-Open the settings gear in the control bar and choose **Playback Info** for a read-only overlay of what is really happening, read live from mpv:
+Open the settings gear in the control bar and choose **Playback Info** for a read-only overlay of what is really happening, read live from the player:
 
-- **Play method**: direct play vs transcode (or, on YouTube, adaptive vs muxed).
+- **Play Method**: direct play vs transcode (or, on YouTube, **Adaptive (DASH)** vs **Muxed Stream**).
 - **Video and audio**: codecs, resolution, frame rate, bitrates.
 - **Decoder**: whether hardware decoding actually engaged (for example `Hardware (vaapi)` vs `Software`), and dropped-frame counts.
 - **General**: container, buffer, and A/V sync.
@@ -56,13 +58,13 @@ Download a movie, an episode, a whole season or series, a Live TV recording, a t
 
 - **Downloads is a real library**, not a list of files, with its own place in the side menu: Movies, TV Shows, Recordings, and Music sections with the same artwork and rating badges as your online library.
 - **Detail pages work offline** too, scoped to what you actually have: only the episodes on the device, with local Play, Mark Watched, and Remove that never touch the server.
-- **Keeps going in the background**: on Android a download carries on with Fathom closed or the phone locked, with its progress in a notification. One that fails (the server out of reach for a while) has **Retry** on the **Downloading** tab, and one that was under way when Fathom was closed picks up again when it opens.
+- **Keeps going in the background**: on Android a download carries on with Fathom closed or the phone locked, with its progress in a notification. One that fails (the server out of reach for a while) has **Retry** on the **Downloading** tab, and one that was under way when Fathom was closed picks up again when it opens. [YouTube downloads](youtube.md#downloads) work the same way.
 - **Pick a scope** when downloading a series (everything, or a single season), and watch progress on a floating pill with a Cancel All action.
 - **Choose where it lands** under **Settings → General**.
 
 ## Sleep timer
 
-Every player has one, from the gear menu or the moon button in the top bar: music, video, YouTube, and radio. Pick anything from 15 minutes to 2 hours, or have it stop at the end of the current track or episode. The sound fades out over the last 15 seconds rather than cutting off, and the button shows the time left while it runs.
+Every player has one, from the gear menu or the moon button in the top bar: music, video, YouTube, and radio. Pick 15, 30, 45 or 90 minutes, 1 or 2 hours, or have it stop at the end of the current track or episode. The sound fades out over the last 15 seconds rather than cutting off, and the button shows the time left while it runs.
 
 ## Internet radio
 
@@ -92,6 +94,7 @@ Fathom on Android TV is driven with the remote alone.
 - **Typing**: every text field, including the ones in **Administration** and **Profile**, opens the on-screen TV keyboard on Select. Its **→** key finishes: on the server address it connects, and on the password it signs in. A keyboard connected to the TV (Bluetooth or USB) types straight into it, and its Enter finishes too. The keyboard key beside the microphone switches to the TV's own keyboard for that field, which is the one a phone's remote app types into.
 - **Reordering**: in **Home Layout** and **Navigation**, each row has **Move Up** and **Move Down**, since a remote can't drag.
 - **Left to a phone or a computer**: picking several titles at once (**Select**), and the long-press menus on posters.
+- **A TV that isn't an Android TV** (a computer on the TV, an HTPC): **Force TV Mode** under **Settings → Appearance** gives it this remote interface, after a restart.
 
 ## Requests, ratings, and watch together
 
@@ -213,6 +216,7 @@ Run most of Jellyfin from the app, without opening the web dashboard: manage use
 
 Light, dark, and AMOLED themes with a custom accent color, an Interface Size setting for high-resolution screens (desktop), a Home layout you can rearrange, a sidebar whose items you can reorder or hide (Libraries, Browse and Downloads each on their own), in-app updates with a Stable or Dev channel, system and in-app notifications, a Settings screen you can search, and a fully translatable interface. In a wide window, Settings and its pages keep to a centered column so a setting's name and its switch stay close together.
 
+- **Ratings on posters**: **Rating on Cards** (**Settings → Appearance**) puts a rating badge on poster cards: the community or critics score, or **Auto** to pick.
 - **Several accounts**: keep more than one Jellyfin account (or server) signed in and switch between them without re-entering anything.
 - **Screen readers**: cards announce themselves as a single item with their title and year, every icon-only button carries a label, and the Movie Night Wheel names its titles and reads out each result.
 - **Reduced motion**: with the device's Reduce Motion (or Remove Animations) setting on, pages fade in without sliding, and what moves by itself (the playing bars, the recording dot, the sync pulse) holds still.
@@ -221,11 +225,11 @@ Light, dark, and AMOLED themes with a custom accent color, an Interface Size set
 
 ## Notifications
 
-Fathom keeps an in-app notification centre (the bell), and shows an in-app toast while you're using the app. Choose which events you care about under **Settings → General → Notifications**:
+Fathom keeps an in-app notification center (the bell), and shows an in-app toast while you're using the app. Choose which events you care about under **Settings → General → Notifications**:
 
 - **Seerr requests**: a new request (pending approval), or one of yours being approved, declined, or becoming available.
 - **Download complete**: when a download to this device finishes.
 - **Update available**: when a new version of Fathom is released.
 - **Sonarr, Radarr and Lidarr**: **Downloaded**, **Download Failed**, **Grabbed** and **Health Problems**, with **Check the Manage Apps** for how often Fathom asks them; see [Notifications in the Manage section](#sonarr-radarr-and-lidarr).
 
-While the app is open, Fathom checks Seerr for status changes every minute or so, so updates surface almost immediately as a toast and land in the bell. On **desktop**, when Fathom is in the background these also appear as system (OS) pop-ups, toggled by the master switch at the top of the section. On **mobile**, backgrounded events wait quietly in the bell rather than raising a system notification, except an available update and, on Android, what Sonarr, Radarr and Lidarr did while Fathom was closed. Either way, the per-event toggles decide what gets recorded in the first place.
+While the app is open, Fathom checks Seerr for status changes every 5 minutes (change it, or turn it off, with **Check for Request Updates**), so updates show as a toast and land in the bell. On **desktop**, when Fathom is in the background these also appear as system (OS) pop-ups, toggled by the master switch at the top of the section. On **mobile**, backgrounded events wait quietly in the bell rather than raising a system notification, except an available update and, on Android, what Sonarr, Radarr and Lidarr did while Fathom was closed. Either way, the per-event toggles decide what gets recorded in the first place.

@@ -31,7 +31,7 @@ Your media, your server, Seerr requests, and YouTube, without leaving the app.</
 
 ---
 
-Fathom brings your whole Jellyfin setup into one window: movies, shows, music, and Live TV, plus most of Jellyfin's server-side management, so you rarely need the web dashboard. Two optional integrations, Seerr requests and a full YouTube client, live right inside the app. Everything plays through mpv (via [media_kit](https://github.com/media-kit/media-kit) / libmpv), so you get direct play, hardware decoding, and real subtitle and audio track control.
+Fathom brings your whole Jellyfin setup into one window: movies, shows, music, and Live TV, plus most of Jellyfin's server-side management, so you rarely need the web dashboard. Optional integrations live right inside the app: Seerr requests, a full YouTube client, and Sonarr, Radarr and Lidarr with the apps behind them. Everything plays through mpv (via [media_kit](https://github.com/media-kit/media-kit) / libmpv), so you get direct play, hardware decoding, and real subtitle and audio track control.
 
 ## Highlights
 
@@ -46,7 +46,7 @@ See the [feature tour](https://traceapps.github.io/fathom/features/) for the ful
 
 ## Install
 
-Fathom runs on **Linux** and **Windows** (self-contained, nothing else to install) and on **Android** phones, tablets, and foldables, with **Android Auto**, and on **Android TV**. macOS and iOS need Mac hardware.
+Fathom runs on **Linux** and **Windows** (self-contained; on Linux, add `ffmpeg` for YouTube downloads above 360p) and on **Android** phones, tablets, and foldables, with **Android Auto**, and on **Android TV**. macOS and iOS need Mac hardware.
 
 Grab the latest build from [Releases](https://github.com/TraceApps/fathom/releases/latest). On Linux:
 

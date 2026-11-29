@@ -1,6 +1,6 @@
 # Install
 
-Fathom runs on **Linux**, **Windows**, and **Android** (phones and tablets, with Android Auto, and Android TV). Each download is self-contained: libmpv and the media codecs are bundled, so there is nothing else to install.
+Fathom runs on **Linux**, **Windows**, and **Android** (phones and tablets, with Android Auto, and Android TV). Each download is self-contained: libmpv and the media codecs are bundled, so there is nothing else to install, except `ffmpeg` on Linux if you want YouTube downloads above 360p (Windows and Android include it).
 
 Grab the newest build from the [Releases page](https://github.com/TraceApps/fathom/releases/latest).
 
@@ -17,6 +17,8 @@ Download it, make it executable, and run it:
 chmod +x Fathom-x86_64.AppImage
 ./Fathom-x86_64.AppImage
 ```
+
+To download YouTube videos above 360p, install `ffmpeg` too (for example `sudo pacman -S ffmpeg` or `sudo apt install ffmpeg`): YouTube serves them as separate video and audio, which ffmpeg merges.
 
 !!! warning "Run it with `./`, not `.\`"
     That is a forward slash. `.\Fathom-x86_64.AppImage` is Windows/PowerShell syntax and will fail in a Linux shell with `command not found`.
@@ -71,7 +73,7 @@ Not available yet. Building for either needs Mac hardware (and, for iOS, a paid 
 
 ## Build from source
 
-You need the [Flutter SDK](https://docs.flutter.dev/get-started/install). Then:
+You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.47) and each platform's build tools; [Contributing](contributing.md#build-from-source) lists them. Then:
 
 ```bash
 flutter pub get

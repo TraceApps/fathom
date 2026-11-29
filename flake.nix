@@ -23,7 +23,7 @@
         # in step with .github/workflows when the SDK floor moves.
         fathom = pkgs.flutter347.buildFlutterApplication (finalAttrs: {
           pname = "fathom";
-          version = "0.12.0";
+          version = "0.13.1";
 
           src = ./.;
 
