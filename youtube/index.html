@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="An all-in-one desktop client for Jellyfin, with a built-in YouTube client, Seerr requests, and internet radio.">
+        <meta name="description" content="An all-in-one Jellyfin client for desktop and Android, with Seerr requests, a built-in YouTube client, Sonarr, Radarr and Lidarr, and internet radio.">
       
       
       
@@ -869,7 +869,7 @@
 
 
 <h1 id="youtube">YouTube<a class="headerlink" href="#youtube" title="Permanent link">&para;</a></h1>
-<p>Fathom includes a complete YouTube client, off by default. Turn it on in <strong>Settings</strong>. It uses no account and shows no ads, and your subscriptions, playlists, and history stay on your device. Nothing is sent to YouTube.</p>
+<p>Fathom includes a complete YouTube client, off by default. Turn on <strong>Enable YouTube</strong> under <strong>Settings → YouTube</strong> to add it to the side menu. It uses no account and shows no ads, and your subscriptions, playlists, and history stay on your device: none of that is ever sent to YouTube.</p>
 <h2 id="what-it-includes">What it includes<a class="headerlink" href="#what-it-includes" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Search</strong> across videos, channels, and playlists.</li>
@@ -884,11 +884,11 @@
 </ul>
 <h2 id="cleaner-viewing">Cleaner viewing<a class="headerlink" href="#cleaner-viewing" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong><a href="https://sponsor.ajay.app">SponsorBlock</a></strong> skips sponsor, intro, and self-promo segments.</li>
+<li><strong><a href="https://sponsor.ajay.app">SponsorBlock</a></strong> skips sponsor and self-promotion segments, and the intros, outros and more you tick under <strong>Categories</strong>.</li>
 <li><strong>DeArrow</strong> replaces clickbait titles and thumbnails with community-sourced ones.</li>
 <li><strong>Return YouTube Dislike</strong> brings back the dislike count.</li>
 </ul>
-<p>Each is toggled in Settings.</p>
+<p>Each has a switch under <strong>Settings → YouTube</strong>: <strong>Skip Sponsor Segments</strong> (off to start), <strong>De-Clickbait Titles</strong> (off to start), and <strong>Show Dislike Counts</strong> (on). They look videos up with their own services, by video id.</p>
 <h2 id="downloads">Downloads<a class="headerlink" href="#downloads" title="Permanent link">&para;</a></h2>
 <p>Download videos for offline viewing:</p>
 <ul>
@@ -896,15 +896,22 @@
 <li><strong>Audio</strong> as M4A or MP3.</li>
 <li>At a <strong>quality</strong> and to a <strong>folder</strong> you choose.</li>
 </ul>
+<p>Downloads run the same way as Jellyfin ones:</p>
+<ul>
+<li><strong>They keep going in the background.</strong> On Android a download carries on with Fathom closed or the phone locked, merging included, with its progress in a notification and another when it's done or has failed.</li>
+<li><strong>A dropped connection is retried</strong> from where it stopped, a few times (<strong>Retries</strong>, under <strong>Settings → YouTube</strong>). One that still fails stays on the <strong>Downloads</strong> tab with <strong>Retry</strong>, which downloads it again the same way.</li>
+<li><strong>Closed partway through</strong>, one that was under way starts again from the beginning when Fathom opens.</li>
+<li><strong>Simultaneous Downloads</strong> sets how many run at once (2 to start); the rest wait their turn. On a computer they go to Downloads/Fathom unless you pick a folder.</li>
+</ul>
 <p>On Android 11 and newer, finished downloads go to <strong>Movies/Fathom</strong> (video) and <strong>Music/Fathom</strong> (audio) unless you pick another folder, so they show up in the Files app, your gallery and other players. Long-press a download for <strong>Open With</strong> and <strong>Share</strong>. A folder outside the phone's main storage, such as an SD card, falls back to those defaults.</p>
 <div class="admonition tip">
 <p class="admonition-title">Install ffmpeg on Linux</p>
-<p>YouTube serves anything above 360p, and for more and more videos everything, as separate video and audio streams, which <code>ffmpeg</code> merges. Without it you can download audio, and a 360p MP4 only where YouTube still offers one. Android has ffmpeg built in, and the Windows download includes it from 0.13.1 on.</p>
+<p>YouTube serves anything above 360p, and for more and more videos everything, as separate video and audio streams, which <code>ffmpeg</code> merges. Without it you can download audio as M4A (MP3 needs ffmpeg too), and a 360p MP4 only where YouTube still offers one. MKV needs ffmpeg as well. Android has ffmpeg built in, and the Windows download includes it from 0.13.1 on.</p>
 </div>
 <h2 id="playback-details">Playback details<a class="headerlink" href="#playback-details" title="Permanent link">&para;</a></h2>
 <p>If your connection changes in the middle of a video (moving between Wi-Fi and mobile data, say), YouTube refuses the old stream, so Fathom fetches a fresh one and carries on from the same spot, at the same quality and with the same captions, instead of skipping to the next video. The same goes for the mini player and for YouTube music. If the connection is still down after a few tries, the video ends as it would at its end (so autoplay moves on); in the mini player it stops where it is, and reopening it tries again. For music, pressing Play tries again from that spot.</p>
 <p>Fathom also watches a playing video for two failures that never end it: the picture playing on with no sound, and a stream that stands still while it says it's playing. Fathom first restarts the audio output (silence after 6 seconds, a still picture after 20), and if that doesn't help, reloads the stream from the same spot. If the reloads keep failing, it stops trying rather than skip to the next video: a silent video keeps playing, a frozen one pauses, and pressing Play tries again. With <a href="../troubleshooting/">Diagnostic Logging</a> on, these show in the log, along with the player's own warnings.</p>
-<p>The <a href="../features/#playback-info">Playback Info</a> overlay works here too. On YouTube its <strong>Play method</strong> line shows whether you are getting a high-quality <strong>adaptive (DASH)</strong> stream (separate video and audio) or the <strong>muxed</strong> fallback.</p>
+<p>The <a href="../features/#playback-info">Playback Info</a> overlay works here too. On YouTube its <strong>Play Method</strong> line shows whether you are getting a high-quality <strong>Adaptive (DASH)</strong> stream (separate video and audio) or the <strong>Muxed Stream</strong> fallback.</p>
 
 
 
@@ -925,7 +932,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 16, 2026 06:45:07 UTC">November 16, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 29, 2026 10:44:52 UTC">November 29, 2026</span>
   </span>
 
     
