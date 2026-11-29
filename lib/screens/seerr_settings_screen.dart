@@ -241,7 +241,7 @@ class _SeerrSettingsScreenState extends ConsumerState<SeerrSettingsScreen> {
         children: [
           Row(
             children: [
-              Icon(ConnApp.seerr.icon, color: theme.colorScheme.primary),
+              ConnApp.seerr.mark(theme.colorScheme.primary),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

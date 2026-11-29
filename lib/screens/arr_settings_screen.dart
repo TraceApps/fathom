@@ -24,6 +24,8 @@ import '../widgets/app_spinner.dart';
 import '../widgets/arr_servers_ui.dart';
 import '../widgets/tv_focus.dart';
 import '../widgets/tv_keyboard.dart';
+import '../widgets/service_logo.dart';
+import '../widgets/seerr_icon.dart';
 
 // Connections: what's connected, each with how it's doing, and Add
 // Connection for the rest. Seerr, the Manage apps, the download clients and
@@ -76,6 +78,20 @@ enum ConnApp {
 
   /// MDBList is a web service: a key, and no address of the user's own.
   bool get hasAddress => this != mdblist;
+
+  /// Its mark beside its name: the app's own logo where it has one (tinted
+  /// to [color], as the Seerr mark is), a line icon for MDBList.
+  Widget mark(Color color, {double size = 24}) => switch (this) {
+    seerr => SeerrIcon(color: color, size: size),
+    mdblist => Icon(icon, color: color, size: size),
+    sonarr => AppLogo(AppLogoKind.sonarr, color: color, size: size),
+    radarr => AppLogo(AppLogoKind.radarr, color: color, size: size),
+    lidarr => AppLogo(AppLogoKind.lidarr, color: color, size: size),
+    prowlarr => AppLogo(AppLogoKind.prowlarr, color: color, size: size),
+    bazarr => AppLogo(AppLogoKind.bazarr, color: color, size: size),
+    qbittorrent => AppLogo(AppLogoKind.qbittorrent, color: color, size: size),
+    sabnzbd => AppLogo(AppLogoKind.sabnzbd, color: color, size: size),
+  };
 
   IconData get icon => switch (this) {
     seerr => Icons.travel_explore_rounded,
@@ -679,7 +695,7 @@ class _Row extends ConsumerWidget {
       child: ListTile(
       selected: selected,
       onTap: onTap,
-      leading: Icon(conn.app.icon, color: theme.colorScheme.primary),
+      leading: conn.app.mark(theme.colorScheme.primary),
       title: Row(
         children: [
           Flexible(
@@ -743,7 +759,7 @@ class _AddDialog extends StatelessWidget {
         // On TV the list opens with the remote on its first app; left to
         // itself, nothing is under the remote until Down is pressed.
         autofocus: isTvDevice && app == ConnApp.values.first,
-        leading: Icon(app.icon, color: theme.colorScheme.primary),
+        leading: app.mark(theme.colorScheme.primary),
         title: Text(app.appName),
         subtitle: Text(
           !there
@@ -1072,7 +1088,7 @@ class _ConnectionPageState extends ConsumerState<_ConnectionPage> {
       children: [
         Row(
           children: [
-            Icon(_app.icon, color: theme.colorScheme.primary),
+            _app.mark(theme.colorScheme.primary),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
