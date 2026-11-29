@@ -21,6 +21,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/tv_focus.dart';
 import '../widgets/tv_keyboard.dart';
+import '../widgets/service_logo.dart';
 
 /// Rows of a list, each a sliver.
 List<Widget> _boxes(List<Widget> rows) => [
@@ -71,10 +72,6 @@ bool _matches(DownloadFilter f, DownloadState s) => switch (f) {
 /// each dot, as it has no spaces to wrap at.
 String downloadShownName(String name) => name.replaceAll('.', '.\u200B');
 
-IconData downloadClientIcon(DownloadClientKind k) => switch (k) {
-  DownloadClientKind.qbittorrent => Icons.hub_rounded,
-  DownloadClientKind.sabnzbd => Icons.dns_rounded,
-};
 
 /// qBittorrent and SABnzbd, in the Manage section: what each is
 /// downloading, its speed, pausing and removing, and adding a link.
@@ -411,7 +408,7 @@ class _ClientTitle extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
       child: Row(
         children: [
-          Icon(downloadClientIcon(kind), color: theme.colorScheme.primary),
+          AppLogo(downloadClientLogoKind(kind), color: theme.colorScheme.primary),
           const SizedBox(width: 12),
           Text(
             kind.appName,
@@ -569,7 +566,7 @@ class _ClientHeader extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(downloadClientIcon(c.kind), color: scheme.primary),
+            child: AppLogo(downloadClientLogoKind(c.kind), color: scheme.primary),
           ),
           const SizedBox(width: 12),
           Expanded(

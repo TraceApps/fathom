@@ -28,6 +28,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:fathom/widgets/service_logo.dart';
 
 // The Manage section: its four tabs, the switches inside Library and
 // Activity, the queue count on the Activity tab, and a title's actions on a
@@ -1076,15 +1077,16 @@ void main() {
         expect(t.getSize(text).height, lessThan(30), reason: '$name wrapped');
       }
       // No room for the icons there: they go before a name breaks.
-      expect(
-          find.descendant(of: only, matching: find.byType(Icon)), findsNothing);
+      expect(find.descendant(of: only, matching: find.byType(AppLogo)),
+          findsNothing);
 
       // A wide screen keeps them.
       await at(1200);
+      // Each app's own logo, as in Connections.
       expect(
           find.descendant(
               of: find.byWidgetPredicate((w) => w is SegmentedButton),
-              matching: find.byType(Icon)),
+              matching: find.byType(AppLogo)),
           findsNWidgets(2));
       await t.pump(const Duration(seconds: 4));
     });

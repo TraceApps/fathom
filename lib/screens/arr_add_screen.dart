@@ -22,6 +22,7 @@ import '../widgets/error_view.dart';
 import '../widgets/search_field.dart';
 import '../widgets/tv_focus.dart';
 import '../services/title_year.dart';
+import '../widgets/service_logo.dart';
 
 /// One search result to add: what the add form needs to know about it.
 class _Found {
@@ -343,7 +344,7 @@ class _ArrAddScreenState extends ConsumerState<ArrAddScreen> {
                       for (final k in connected)
                         ButtonSegment(
                           value: k,
-                          icon: icons ? Icon(arrKindIcon(k)) : null,
+                          icon: icons ? AppLogo(arrLogoKind(k), size: 18) : null,
                           label: name(arrKindName(l, k)),
                         ),
                     ],
@@ -418,8 +419,8 @@ class _ResultSection extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
                 child: Row(
                   children: [
-                    Icon(
-                      arrKindIcon(kind),
+                    AppLogo(
+                      arrLogoKind(kind),
                       size: 18,
                       color: theme.colorScheme.primary,
                     ),
