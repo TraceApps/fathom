@@ -1,7 +1,7 @@
 site_name: Fathom
 site_description: >-
-  An all-in-one desktop client for Jellyfin, with a built-in YouTube client,
-  Seerr requests, and internet radio.
+  An all-in-one Jellyfin client for desktop and Android, with Seerr requests,
+  a built-in YouTube client, Sonarr, Radarr and Lidarr, and internet radio.
 site_url: https://traceapps.github.io/fathom/
 repo_url: https://github.com/TraceApps/fathom
 repo_name: TraceApps/fathom

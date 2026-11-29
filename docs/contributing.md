@@ -4,10 +4,19 @@ Fathom is built with [Flutter](https://flutter.dev). Contributions, bug reports,
 
 ## Build from source
 
+You need **Flutter 3.47** (Dart 3.13); CI builds with 3.47.2, and older versions don't build Fathom. Then, per platform:
+
+- **Linux**: clang, cmake, ninja, pkg-config and the development packages `libgtk-3-dev libsecret-1-dev libjson-glib-dev libjsoncpp-dev liblzma-dev libmpv-dev` (Debian and Ubuntu names). On Nix, `nix develop` gives you all of it.
+- **Windows**: Visual Studio with the C++ workload, and a [Rust toolchain](https://rustup.rs) (the media-controls plugin compiles a small Rust library).
+- **Android**: the Android SDK.
+
 ```bash
 flutter pub get
 flutter build linux --release      # or: flutter build windows --release
+flutter build apk --release        # Android
 ```
+
+`scripts/build-apk.sh` is the signed release build and needs the project's signing key, so use `flutter build apk` for your own.
 
 `ffmpeg` is recommended but optional (it merges YouTube's separate video and audio streams for higher-quality downloads).
 
@@ -19,6 +28,8 @@ For the packaged, self-contained AppImage that bundles libmpv, use [`tool/build_
 flutter test                              # offline, deterministic
 flutter test --tags live --run-skipped    # hits real YouTube / network endpoints
 ```
+
+The tests need libmpv installed (`libmpv-dev` on Linux). The real-server tests run against a throwaway Jellyfin in Docker: start one with `eval "$(tool/server_test_setup.sh)"`, run `flutter test test/server/jellyfin_flows_test.dart`, and stop it with `tool/server_test_setup.sh stop`. Without the server they are skipped.
 
 ## Learn the codebase
 
@@ -109,10 +120,10 @@ Content from your server (titles, overviews, genres) comes from Jellyfin as it i
 
 ## These docs
 
-The documentation site is built with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/) from the `docs/` folder and deploys automatically when changes reach `main`. To preview locally:
+The documentation site is built with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/) from the `docs/` folder and deploys automatically when changes to the docs reach `dev` or `main`. To preview locally:
 
 ```bash
-pip install mkdocs-material
+pip install mkdocs-material mkdocs-git-revision-date-localized-plugin
 mkdocs serve      # then open http://127.0.0.1:8000
 ```
 

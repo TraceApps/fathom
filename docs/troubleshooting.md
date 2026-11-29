@@ -97,7 +97,7 @@ With Fathom closed, Android lets it check Sonarr, Radarr and Lidarr at most ever
 
 ## Diagnostics
 
-For anything harder to pin down, open **Settings → System → Diagnostics**, turn on **Diagnostic Logging**, reproduce the problem, then tap **Copy Diagnostics**. It captures app errors and playback details in one place, which is the best thing to attach to a bug report. Sign-in tokens, API keys and passwords are removed from every line, and the names of your servers are replaced with `<host>`, so the report is safe to post in a public issue.
+For anything harder to pin down, open **Settings → Diagnostics**, turn on **Diagnostic Logging**, reproduce the problem, then tap **Copy Diagnostics**. It captures app errors and playback details in one place, which is the best thing to attach to a bug report. Sign-in tokens, API keys and passwords are removed from every line, and the names of your servers are replaced with `<host>`, so the report is safe to post in a public issue.
 
 ## Still stuck?
 
