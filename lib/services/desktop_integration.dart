@@ -54,7 +54,7 @@ Future<void> integrateAppImageDesktopEntry() async {
         'Type=Application\n'
         'Name=Fathom\n'
         'GenericName=Media Player\n'
-        'Comment=A modern Jellyfin client\n'
+        'Comment=An all-in-one Jellyfin client\n'
         'Exec="$appImage" %U\n'
         'Icon=$appId\n'
         'Terminal=false\n'

@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 /// Thin wrapper over flutter_local_notifications for system notifications
 /// (download complete, a Seerr request becoming available). Best-effort: if the
-/// platform can't initialize, every call is a silent no-op. Linux + Android are
-/// wired now; Windows is added when that target lands.
+/// platform can't initialize, every call is a silent no-op. Linux, Windows and
+/// Android are wired.
 class AppNotifications {
   static final _plugin = FlutterLocalNotificationsPlugin();
   static bool _ready = false;
@@ -25,9 +26,10 @@ class AppNotifications {
     final completer = Completer<void>();
     runZonedGuarded(() async {
       try {
-        const settings = InitializationSettings(
-          linux: LinuxInitializationSettings(defaultActionName: 'Open'),
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        final settings = InitializationSettings(
+          linux: const LinuxInitializationSettings(defaultActionName: 'Open'),
+          android: const AndroidInitializationSettings('@mipmap/ic_launcher'),
+          windows: Platform.isWindows ? windowsSettings() : null,
         );
         await _plugin.initialize(settings: settings);
         _ready = true;
@@ -41,6 +43,22 @@ class AppNotifications {
       if (!completer.isCompleted) completer.complete();
     });
     return completer.future;
+  }
+
+  /// Windows needs its own settings, or the plugin refuses to start and no
+  /// notification ever shows there. The id is the one the runner gives the
+  /// process (windows/runner/main.cpp), so the toasts and the taskbar entry
+  /// are the same app; the plugin registers it under the current user. The
+  /// GUID names the toast activation callback and must never change.
+  static WindowsInitializationSettings windowsSettings() {
+    final dir = File(Platform.resolvedExecutable).parent.path;
+    final icon = '$dir\\data\\flutter_assets\\assets\\icon\\fathom.png';
+    return WindowsInitializationSettings(
+      appName: 'Fathom',
+      appUserModelId: 'app.fathom.player',
+      guid: '6b7d3c0e-5f0a-4c8e-9a51-2f4e8d1c7a93',
+      iconPath: File(icon).existsSync() ? icon : null,
+    );
   }
 
   /// Ask for the Android 13+ runtime notification permission. Without it, every

@@ -91,9 +91,9 @@ class UpdateController extends AsyncNotifier<UpdateStatus?> {
       title: tr.updateNotifTitle(version),
       body: tr.updateNotifBody,
       enabled: prefs.notifUpdates,
-      // A real native system notification on every platform (Linux + Android),
-      // not a fleeting in-app toast: a new build stays in the tray, alongside
-      // the persistent banner and the in-app bell.
+      // A real native system notification on every platform (Linux, Windows,
+      // Android), not a fleeting in-app toast: a new build stays in the tray,
+      // alongside the persistent banner and the in-app bell.
       osNotify: true,
       route: '/updates',
     );

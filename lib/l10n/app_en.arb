@@ -888,9 +888,9 @@
   },
   "prefsDesktopNotifications": "System Notifications",
   "@prefsDesktopNotifications": {
-    "description": "General toggle title: OS system notifications (desktop and mobile)."
+    "description": "General toggle title: OS system notifications (shown on computers only)."
   },
-  "prefsDesktopNotificationsSub": "Show system pop-ups on desktop and mobile (the in-app bell always collects)",
+  "prefsDesktopNotificationsSub": "Show system pop-ups while Fathom is in the background (the in-app bell always collects)",
   "@prefsDesktopNotificationsSub": {
     "description": "System-notifications toggle subtitle."
   },
@@ -1539,6 +1539,70 @@
   "@prefsSbCategories": {
     "description": "Header above the SponsorBlock category checkboxes."
   },
+  "prefsSbCatSponsor": "Sponsor",
+  "@prefsSbCatSponsor": {
+    "description": "SponsorBlock segment category name, shown in Settings, on the skip button and in the skipped message."
+  },
+  "prefsSbCatSponsorSub": "Paid promotion or a paid ad read",
+  "@prefsSbCatSponsorSub": {
+    "description": "What the SponsorBlock category 'Sponsor' covers, under its checkbox in Settings."
+  },
+  "prefsSbCatSelfpromo": "Self-Promotion",
+  "@prefsSbCatSelfpromo": {
+    "description": "SponsorBlock segment category name, shown in Settings, on the skip button and in the skipped message."
+  },
+  "prefsSbCatSelfpromoSub": "The creator's own merch, Patreon or plugs",
+  "@prefsSbCatSelfpromoSub": {
+    "description": "What the SponsorBlock category 'Self-Promotion' covers, under its checkbox in Settings."
+  },
+  "prefsSbCatInteraction": "Interaction Reminder",
+  "@prefsSbCatInteraction": {
+    "description": "SponsorBlock segment category name, shown in Settings, on the skip button and in the skipped message."
+  },
+  "prefsSbCatInteractionSub": "\"Like and subscribe\"",
+  "@prefsSbCatInteractionSub": {
+    "description": "What the SponsorBlock category 'Interaction Reminder' covers, under its checkbox in Settings."
+  },
+  "prefsSbCatIntro": "Intro",
+  "@prefsSbCatIntro": {
+    "description": "SponsorBlock segment category name, shown in Settings, on the skip button and in the skipped message."
+  },
+  "prefsSbCatIntroSub": "Intermission or intro animation",
+  "@prefsSbCatIntroSub": {
+    "description": "What the SponsorBlock category 'Intro' covers, under its checkbox in Settings."
+  },
+  "prefsSbCatOutro": "Outro",
+  "@prefsSbCatOutro": {
+    "description": "SponsorBlock segment category name, shown in Settings, on the skip button and in the skipped message."
+  },
+  "prefsSbCatOutroSub": "Endcards and credits",
+  "@prefsSbCatOutroSub": {
+    "description": "What the SponsorBlock category 'Outro' covers, under its checkbox in Settings."
+  },
+  "prefsSbCatPreview": "Preview / Recap",
+  "@prefsSbCatPreview": {
+    "description": "SponsorBlock segment category name, shown in Settings, on the skip button and in the skipped message."
+  },
+  "prefsSbCatPreviewSub": "A recap, or a preview of what is coming",
+  "@prefsSbCatPreviewSub": {
+    "description": "What the SponsorBlock category 'Preview / Recap' covers, under its checkbox in Settings."
+  },
+  "prefsSbCatFiller": "Filler",
+  "@prefsSbCatFiller": {
+    "description": "SponsorBlock segment category name, shown in Settings, on the skip button and in the skipped message."
+  },
+  "prefsSbCatFillerSub": "Tangents and jokes that add no information",
+  "@prefsSbCatFillerSub": {
+    "description": "What the SponsorBlock category 'Filler' covers, under its checkbox in Settings."
+  },
+  "prefsSbCatMusicOfftopic": "Non-Music",
+  "@prefsSbCatMusicOfftopic": {
+    "description": "SponsorBlock segment category name, shown in Settings, on the skip button and in the skipped message."
+  },
+  "prefsSbCatMusicOfftopicSub": "Non-music sections of a music video",
+  "@prefsSbCatMusicOfftopicSub": {
+    "description": "What the SponsorBlock category 'Non-Music' covers, under its checkbox in Settings."
+  },
   "prefsSbAttribution": "Segment data comes from SponsorBlock (sponsor.ajay.app), crowdsourced and licensed CC BY-NC-SA 4.0. Coverage depends on people having submitted timestamps for a video, so it is dense on some channels and absent on others. Video ids are sent to SponsorBlock's servers while this is on.",
   "@prefsSbAttribution": {
     "description": "SponsorBlock attribution and licensing paragraph."
@@ -2135,7 +2199,7 @@
   },
   "playerSkippedSegment": "Skipped {category} ({seconds}s)",
   "@playerSkippedSegment": {
-    "description": "Snackbar after auto-skipping a SponsorBlock segment; category is the segment type (e.g. sponsor), seconds is its length.",
+    "description": "Snackbar after auto-skipping a SponsorBlock segment; category is the segment type (e.g. Sponsor), seconds is its length.",
     "placeholders": {
       "category": {
         "type": "String"
@@ -4006,11 +4070,11 @@
   "@ytNoSubscriptionsTitle": {
     "description": "Empty-state title on the Subscriptions and What's New tabs."
   },
-  "ytNoSubscriptionsMessage": "Search for a channel, or open one from any video, and hit Subscribe. Or import from Google Takeout or a NewPipe backup. Subscriptions are kept on this device, with no account needed.",
+  "ytNoSubscriptionsMessage": "Search for a channel, or open one from any video, and hit Subscribe. Or import them from Google Takeout or another YouTube app's export. Subscriptions are kept on this device, with no account needed.",
   "@ytNoSubscriptionsMessage": {
     "description": "Empty-state message on the Subscriptions tab."
   },
-  "ytImportNotFound": "No subscriptions found. Use YouTube's subscriptions.csv from Google Takeout, or a NewPipe backup.",
+  "ytImportNotFound": "No subscriptions found. Use YouTube's subscriptions.csv from Google Takeout, or another YouTube app's subscriptions export.",
   "@ytImportNotFound": {
     "description": "Snackbar shown when a subscription import file has no channels."
   },
@@ -6789,7 +6853,7 @@
   },
   "searchDesktopNotifications": "System Notifications",
   "@searchDesktopNotifications": {
-    "description": "Settings search result title: OS-level system notifications toggle (desktop and mobile)."
+    "description": "Settings search result title: OS-level system notifications toggle (computers only)."
   },
   "searchNewRequest": "New Request",
   "@searchNewRequest": {
@@ -7416,11 +7480,11 @@
   "@backupSavedTo": { "description": "Confirmation after saving the export.", "placeholders": { "path": {} } },
   "backupImportTitle": "Import Settings",
   "@backupImportTitle": { "description": "Action to import settings from a file." },
-  "backupImportSub": "Restore from a file, replacing your current settings.",
+  "backupImportSub": "Restore from a file: what you pick is applied over your current settings.",
   "@backupImportSub": { "description": "Import subtitle." },
   "backupImportConfirmTitle": "Import settings?",
   "@backupImportConfirmTitle": { "description": "Title of the import confirmation dialog." },
-  "backupImportConfirmBody": "What you pick replaces the settings on this device. API keys and passwords are never in a backup: enter them again afterward.",
+  "backupImportConfirmBody": "What you pick is applied over the settings on this device; anything you leave out stays as it is. API keys and passwords are never in a backup: enter them again afterward.",
   "@backupImportConfirmBody": { "description": "Body of the import confirmation dialog." },
   "backupImportAction": "Import",
   "@backupImportAction": { "description": "Confirm button on the import dialog." },

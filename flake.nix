@@ -1,5 +1,5 @@
 {
-  description = "A modern desktop client for Jellyfin, with an optional built-in YouTube player and Seerr requests";
+  description = "An all-in-one Jellyfin client, with optional Seerr requests, a built-in YouTube player, and Sonarr, Radarr and Lidarr";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
@@ -31,11 +31,36 @@
 
           autoPubspecLock = ./pubspec.lock;
 
+          # ffmpeg_kit_flutter_new_audio is used on Android only. Its Linux
+          # build downloads a prebuilt FFmpegKit (x86_64 only), which the Nix
+          # sandbox can't do and which Fathom never loads on Linux, so drop that
+          # part of its CMakeLists.txt, as the AppImage and Windows builds in CI
+          # do (.github/workflows/appimage.yml). The glue library still builds.
+          customSourceBuilders.ffmpeg_kit_flutter_new_audio =
+            { version, src, ... }:
+            pkgs.stdenv.mkDerivation {
+              pname = "ffmpeg_kit_flutter_new_audio";
+              inherit version src;
+              inherit (src) passthru;
+              installPhase = ''
+                runHook preInstall
+                cp -r . $out
+                chmod -R u+w $out
+                sed -i '/^# --- native bundle/,$d' $out/linux/CMakeLists.txt
+                echo 'set(ffmpeg_kit_flutter_new_audio_bundled_libraries "" PARENT_SCOPE)' \
+                  >> $out/linux/CMakeLists.txt
+                runHook postInstall
+              '';
+            };
+
           postInstall = ''
             install -Dm644 ${finalAttrs.src}/linux/packaging/icons/fathom-512.png $out/share/icons/hicolor/512x512/apps/app.fathom.player.png
             install -Dm644 ${finalAttrs.src}/linux/packaging/icons/fathom-256.png $out/share/icons/hicolor/256x256/apps/app.fathom.player.png
             install -Dm644 ${finalAttrs.src}/linux/packaging/icons/fathom-128.png $out/share/icons/hicolor/128x128/apps/app.fathom.player.png
-            install -Dm644 ${finalAttrs.src}/linux/packaging/app.fathom.player.desktop $out/share/applications/fathom.desktop
+            # Named for the app id the window reports (linux/CMakeLists.txt), so
+            # the desktop matches Fathom's windows to this entry and its icon.
+            install -Dm644 ${finalAttrs.src}/linux/packaging/app.fathom.player.desktop $out/share/applications/app.fathom.player.desktop
+            install -Dm644 ${finalAttrs.src}/linux/packaging/app.fathom.player.metainfo.xml $out/share/metainfo/app.fathom.player.metainfo.xml
           '';
         });
       }) linuxPkgs;
@@ -57,9 +82,11 @@
 
       devShells = builtins.mapAttrs (system: pkgs: {
         default = pkgs.mkShell {
+          # mpv provides libmpv, which the app and its tests load.
           packages = with pkgs; [
             flutter347
             dart
+            mpv
           ];
         };
       }) linuxPkgs;

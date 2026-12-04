@@ -1639,8 +1639,8 @@ class _SponsorBlockSettings extends ConsumerWidget {
           for (final cat in SponsorCategory.values)
             CheckboxListTile(
               value: active.contains(cat.id),
-              title: Text(cat.label),
-              subtitle: Text(cat.description),
+              title: Text(cat.label(l)),
+              subtitle: Text(cat.description(l)),
               onChanged: (on) => c.edit((x) => x.copyWith(
                     youtubeSponsorBlockCategories: [
                       for (final e in SponsorCategory.values)

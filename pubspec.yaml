@@ -1,5 +1,5 @@
 name: fathom
-description: "A modern Jellyfin client, with a built-in YouTube player."
+description: "An all-in-one Jellyfin client, with Seerr, YouTube, and Sonarr, Radarr and Lidarr built in."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
