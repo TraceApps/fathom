@@ -4,10 +4,10 @@ Orientation for new contributors. Covers the shape of the codebase, the design d
 
 ## Stack
 
-- **Framework:** Flutter (Dart), desktop-first.
-- **Playback:** media_kit / libmpv (mpv-grade decoding and rendering).
+- **Framework:** Flutter (Dart), one codebase for desktop, Android and Android TV.
+- **Playback:** media_kit / libmpv (mpv-grade decoding and rendering) everywhere, plus native ExoPlayer (Media3) on Android, the default on Android TV for tunneled 4K and HDR (`exo_player_screen.dart`, `youtube_exo_player.dart`, and the Kotlin side in `android/`).
 - **State:** Riverpod (notifiers and providers).
-- **Routing:** go_router, inside a persistent app shell (nav rail).
+- **Routing:** go_router, inside a persistent app shell (side menu).
 - **Networking:** dio.
 - **Secure storage:** flutter_secure_storage.
 - **YouTube:** youtube_explode_dart plus a hand-rolled InnerTube client.
@@ -18,14 +18,18 @@ Orientation for new contributors. Covers the shape of the codebase, the design d
 
 The reads that actually matter:
 
-- `lib/main.dart` — startup: window setup, and AppImage desktop-entry self-integration.
-- `lib/app.dart` — the root `MaterialApp`, theming from prefs, window-close teardown, and the pop-out overlay.
-- `lib/routing/` — the go_router config and the app shell (nav rail, offline banner).
-- `lib/screens/` — one file per screen.
-- `lib/state/` — the app's brain: Riverpod providers and notifiers.
-- `lib/services/` — the InnerTube client, downloads, MPRIS, desktop integration, and similar.
-- `lib/widgets/player_controls.dart` — the player chrome shared by both players.
-- `lib/l10n/app_en.arb` — the English string source of truth.
+- `lib/main.dart`: startup: window setup, and AppImage desktop-entry self-integration.
+- `lib/app.dart`: the root `MaterialApp`, theming from prefs, window-close teardown, and the pop-out overlay.
+- `lib/routing/`: the go_router config and the app shell (side menu, offline banner).
+- `lib/api/`: the HTTP clients for Jellyfin, Seerr, Sonarr/Radarr/Lidarr/Prowlarr, Bazarr, the download clients and MDBList.
+- `lib/models/`: the data those clients return.
+- `lib/screens/`: one file per screen.
+- `lib/state/`: the app's brain: Riverpod providers and notifiers.
+- `lib/services/`: the InnerTube client, downloads, MPRIS, desktop integration, and similar.
+- `lib/widgets/`: shared widgets; `player_controls.dart` is the player chrome shared by the Jellyfin and YouTube mpv players.
+- `lib/l10n/app_en.arb`: the English string source of truth.
+- `android/app/src/main/kotlin/`: the Android side: ExoPlayer, Boost Dialogue's audio processing, picture-in-picture, casting, and the download service (Android Auto comes through `third_party/audio_service`).
+- `third_party/audio_service/`: a patched copy of audio_service (see its `FATHOM_PATCH.md`).
 
 Everything else is discoverable with `grep` and `ls`.
 
@@ -33,7 +37,7 @@ Everything else is discoverable with `grep` and `ls`.
 
 ### One shared player, settings passed in
 
-`FathomPlayerControls` is used by both the Jellyfin player and the YouTube player. It must never read preferences itself: a YouTube-only setting read inside the shared widget would silently change Jellyfin playback too. Callers pass values in as parameters, and a test (`test/youtube_settings_scope_test.dart`) fails the build if the shared controls reference prefs.
+`FathomPlayerControls` is used by both the Jellyfin player and the YouTube player. It must never read preferences itself: a YouTube-only setting read inside the shared widget would silently change Jellyfin playback too. Callers pass values in as parameters, and a test (`test/youtube_settings_scope_test.dart`) fails the build if the shared controls reference prefs. The Android ExoPlayer screens have controls of their own.
 
 ### mpv is torn down before the engine
 
@@ -75,5 +79,5 @@ CI runs analyze, the i18n guard, and tests on every push; the AppImage workflow 
 
 ## Related Docs
 
-- [ROADMAP.md](ROADMAP.md) — what's planned, what's done, what's parked.
-- [README.md](README.md) — features, install, and translations.
+- [ROADMAP.md](ROADMAP.md): what's planned, what's done, what's parked.
+- [README.md](README.md): features, install, and translations.

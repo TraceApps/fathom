@@ -34,6 +34,7 @@ body:
       label: Install Type
       options:
         - Linux AppImage
+        - Linux, Nix flake
         - Linux, built from source
         - Windows installer (.exe)
         - Windows zip
@@ -50,7 +51,7 @@ body:
     attributes:
       label: Fathom Version
       description: Shown in **Settings > Updates**.
-      placeholder: "e.g. 0.13.0-dev03"
+      placeholder: "e.g. 1.0.0"
     validations:
       required: true
 
@@ -114,6 +115,7 @@ body:
         - Internet radio
         - YouTube
         - Seerr requests
+        - Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, or download clients
         - Casting
         - SyncPlay (watch together)
         - Downloads and offline
