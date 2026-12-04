@@ -875,13 +875,13 @@
 <p>This page is about Fathom's own settings. To back up or restore your Jellyfin server (its database, and optionally metadata, subtitles, and trickplay images), use <strong>Backups</strong> in the server administration screens. See <a href="../features/#server-administration">Server administration</a>.</p>
 </div>
 <h2 id="whats-included">What's included<a class="headerlink" href="#whats-included" title="Permanent link">&para;</a></h2>
-<p>Everything is organized into groups, and every group is selected by default. You choose which groups to export or import:</p>
+<p>Everything is organized into groups, and every group is selected by default (<strong>Radio</strong> shows only when you have saved stations, and <strong>Servers</strong> when you're signed in). You choose which groups to export or import:</p>
 <ul>
-<li><strong>Appearance:</strong> theme, accent color, AMOLED, Interface Size, the Home layout, the Discover layout and its custom sliders, the side menu's order, its hidden items and whether it's open or folded, rating badges, and grid or list view.</li>
-<li><strong>Player:</strong> playback, subtitles, Volume Leveling, Up Next, and keyboard shortcuts.</li>
+<li><strong>Appearance:</strong> theme, accent color, AMOLED, Interface Size, the Home layout, the Discover layout and its custom sliders, the side menu's order, its hidden items and whether it's open or folded (not applied on a TV), which rating sources show on detail pages, rating badges, and grid or list view.</li>
+<li><strong>Player:</strong> playback, subtitles, Volume Leveling, Boost Dialogue, Up Next, Watch Together, the mini player's size, and keyboard shortcuts.</li>
 <li><strong>YouTube:</strong> its settings, and your YouTube library on this device: subscriptions, feed groups, the playlists you made, and the playlists you saved.</li>
 <li><strong>General:</strong> notifications, update channel, the start screen, the Movie Night Wheel's lists, recent searches, the addresses of your Seerr and Manage connections (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd), and anything else.</li>
-<li><strong>Internet radio:</strong> your saved stations, groups, and favorites, and whether Radio is shown.</li>
+<li><strong>Radio:</strong> your saved stations, groups, and favorites, and whether Radio is shown.</li>
 <li><strong>Servers:</strong> the home and remote addresses of each server you're signed in to.</li>
 </ul>
 <h2 id="whats-never-included">What's never included<a class="headerlink" href="#whats-never-included" title="Permanent link">&para;</a></h2>
@@ -893,17 +893,17 @@
 <p>On a device that already has keys, an import keeps each key only while its address stays the same. When the backup has a different address for a connection, that connection's key or password is cleared and asked for again, so a key is never sent to a server it wasn't given for. Changing qBittorrent's username clears its password too.</p>
 <h2 id="export">Export<a class="headerlink" href="#export" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Desktop:</strong> pick the groups, then <strong>Export</strong> saves a <code>fathom-settings.json</code> file wherever you choose.</li>
-<li><strong>Mobile:</strong> <strong>Export</strong> opens the share sheet, so you can send the file by email, Bluetooth, or a cloud drive, or save it to Files.</li>
+<li><strong>Desktop:</strong> pick the groups, then <strong>Export Settings</strong> saves a <code>fathom-settings.json</code> file wherever you choose.</li>
+<li><strong>Mobile:</strong> <strong>Export Settings</strong> opens the share sheet, so you can send the file by email, Bluetooth, or a cloud drive, or save it to Files.</li>
 </ul>
 <h2 id="import">Import<a class="headerlink" href="#import" title="Permanent link">&para;</a></h2>
-<p>Pick a <code>fathom-settings.json</code> file. Fathom shows the groups the file contains, all selected, and applies only the ones you keep checked:</p>
+<p>Press <strong>Import Settings</strong> and pick a <code>fathom-settings.json</code> file. Under <strong>Choose what to import</strong>, Fathom shows the groups the file contains, all selected, and applies only the ones you keep checked:</p>
 <ul>
 <li>Preferences <strong>merge</strong> over your current ones, so importing a single group leaves the rest untouched.</li>
-<li>The internet radio library is <strong>replaced</strong> with the file's stations.</li>
+<li>The radio library is <strong>replaced</strong> with the file's stations.</li>
 <li>YouTube's library is <strong>added to</strong>: what's in the file and not on this device comes back, and nothing already here is changed or removed.</li>
-<li>Server addresses are set only for a server you're signed in to, and only when the file was made from that same server (Fathom knows it by the server's own id, not its name). The addresses that will be set are listed under <strong>Servers</strong> before you import, because they decide where this device sends your sign-in. A backup made before 1.0 doesn't carry that id, so it sets no addresses; set them by tapping your server under <strong>Account</strong> in <strong>Settings</strong>.</li>
-<li>A setting the file has in a form this version can't read is skipped, and a number outside its range is brought back into it, so a damaged or hand-edited file can't leave the app unusable. A file made by a newer version of Fathom is refused.</li>
+<li>Server addresses are set only for a server you're signed in to, and only when the file was made from that same server (Fathom knows it by the server's own id, not its name). The addresses that will be set are listed under <strong>Servers</strong> before you import, because they decide where this device sends your sign-in. A backup made with a version before 1.0.0-dev11 doesn't carry that id, so it sets no addresses; set them by tapping your server under <strong>Account</strong> in <strong>Settings</strong>.</li>
+<li>A setting the file has in a form this version can't read is skipped, and a number outside its range is brought back into it, so a damaged or hand-edited file can't leave the app unusable. A file saved in a newer backup format than this version knows is refused, with "That file is not a valid Fathom settings backup."</li>
 </ul>
 
 
@@ -925,7 +925,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 29, 2026 10:44:52 UTC">November 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 22:44:39 UTC">December 4, 2026</span>
   </span>
 
     
