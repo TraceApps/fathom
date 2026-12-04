@@ -12,14 +12,30 @@ You used Windows-style syntax. In a Linux shell, run it with a forward slash:
 
 ### The AppImage will not open
 
-An AppImage needs FUSE. On distributions that ship only fuse3 (Arch, for example), do one of:
+Make sure it is executable: `chmod +x Fathom-x86_64.AppImage`.
+
+An AppImage mounts itself with FUSE, which needs the `fusermount` or `fusermount3` command (in your distribution's `fuse3` or `fuse` package). Without it, run Fathom without FUSE:
 
 ```bash
-sudo pacman -S fuse2                     # install the fuse2 compatibility library
-./Fathom-x86_64.AppImage --appimage-extract-and-run   # or run without FUSE
+./Fathom-x86_64.AppImage --appimage-extract-and-run
 ```
 
-Also make sure it is executable: `chmod +x Fathom-x86_64.AppImage`.
+### `version 'GLIBC_2.38' not found`
+
+Your Linux is older than the AppImage supports. It needs glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39, or anything newer). On an older system, use the [Nix flake](install.md#nix) or [build from source](install.md#build-from-source).
+
+### `error while loading shared libraries`
+
+The AppImage bundles libmpv and its codecs, but leaves the sound and graphics libraries to your system, since those have to match your drivers and sound server. A full desktop already has them; a minimal install or a container may not. Install the one the error names:
+
+| Missing file | Debian / Ubuntu | Fedora | Arch |
+| --- | --- | --- | --- |
+| `libasound.so.2` | `libasound2t64` | `alsa-lib` | `alsa-lib` |
+| `libpipewire-0.3.so.0` | `libpipewire-0.3-0t64` | `pipewire-libs` | `libpipewire` |
+| `libjack.so.0` | `libjack-jackd2-0` | `pipewire-jack-audio-connection-kit-libs` | `pipewire-jack` or `jack2` |
+| `libva.so.2`, `libva-drm.so.2`, `libva-x11.so.2`, `libva-wayland.so.2` | `libva2 libva-drm2 libva-x11-2 libva-wayland2` | `libva` | `libva` |
+| `libOpenCL.so.1` | `ocl-icd-libopencl1` | `ocl-icd` | `ocl-icd` |
+| `libusb-1.0.so.0` | `libusb-1.0-0` | `libusb1` | `libusb` |
 
 ### `cannot execute binary file: Exec format error`
 
@@ -53,13 +69,17 @@ chmod +x Fathom-x86_64.AppImage
 ./Fathom-x86_64.AppImage
 ```
 
+On ARM64, use `Fathom-aarch64.AppImage` in both places.
+
+On Windows, the update writes each of its steps to `fathom_update.log` in your Temp folder (type `%TEMP%` in the Explorer address bar); attach it to a bug report. If Fathom runs from an extracted zip in a folder you can't write to (such as Program Files), move the folder somewhere else, or use the installer.
+
 After you are on a current build, in-app updates check the download's size and architecture before installing, so a bad download can no longer replace a working app.
 
 ## Playback
 
 ### A video will not play, or plays with no picture
 
-Fathom lets mpv direct-play the file and only falls back to a server transcode on failure. Open the settings gear in the player and choose **[Playback Info](features.md#playback-info)** to see the play method, the codecs, and whether hardware decoding engaged. If direct play fails, the fallback transcode usually recovers it.
+Fathom direct-plays the file (with mpv, or with ExoPlayer on Android TV) and only falls back to a server transcode on failure. Open the settings gear in the player and choose **[Playback Info](features.md#playback-info)** to see the play method, the codecs, and whether hardware decoding engaged. If direct play fails, the fallback transcode usually recovers it.
 
 ### I want to see what is actually happening
 
@@ -83,7 +103,7 @@ This allowance is per device and gets cleared when you switch phones, reinstall 
 
 - **Check what kind of track it is.** The subtitle menu names each one. A track marked **Forced** only captions foreign-language dialogue, so it is silent during the rest of the film.
 - **Picture tracks (PGS, VobSub)** are drawn by the player over the video. If one still shows nothing, turn on Diagnostic Logging (below), select the track again, and include the log in a bug report.
-- **No subtitles at all?** If your server has a subtitle provider plugin such as OpenSubtitles, use **Search Subtitles Online** at the bottom of the subtitle menu.
+- **No subtitles at all?** If your server has a subtitle provider plugin such as OpenSubtitles, use **Search Subtitles Online** at the bottom of the subtitle menu. It's there when your account is allowed to manage subtitles on the server, in the media_kit player (not ExoPlayer).
 
 ## Manage
 

@@ -7,13 +7,13 @@ Fathom can export its own settings to a portable file and import them on another
 
 ## What's included
 
-Everything is organized into groups, and every group is selected by default. You choose which groups to export or import:
+Everything is organized into groups, and every group is selected by default (**Radio** shows only when you have saved stations, and **Servers** when you're signed in). You choose which groups to export or import:
 
-- **Appearance:** theme, accent color, AMOLED, Interface Size, the Home layout, the Discover layout and its custom sliders, the side menu's order, its hidden items and whether it's open or folded, rating badges, and grid or list view.
-- **Player:** playback, subtitles, Volume Leveling, Up Next, and keyboard shortcuts.
+- **Appearance:** theme, accent color, AMOLED, Interface Size, the Home layout, the Discover layout and its custom sliders, the side menu's order, its hidden items and whether it's open or folded (not applied on a TV), which rating sources show on detail pages, rating badges, and grid or list view.
+- **Player:** playback, subtitles, Volume Leveling, Boost Dialogue, Up Next, Watch Together, the mini player's size, and keyboard shortcuts.
 - **YouTube:** its settings, and your YouTube library on this device: subscriptions, feed groups, the playlists you made, and the playlists you saved.
 - **General:** notifications, update channel, the start screen, the Movie Night Wheel's lists, recent searches, the addresses of your Seerr and Manage connections (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd), and anything else.
-- **Internet radio:** your saved stations, groups, and favorites, and whether Radio is shown.
+- **Radio:** your saved stations, groups, and favorites, and whether Radio is shown.
 - **Servers:** the home and remote addresses of each server you're signed in to.
 
 ## What's never included
@@ -26,15 +26,15 @@ On a device that already has keys, an import keeps each key only while its addre
 
 ## Export
 
-- **Desktop:** pick the groups, then **Export** saves a `fathom-settings.json` file wherever you choose.
-- **Mobile:** **Export** opens the share sheet, so you can send the file by email, Bluetooth, or a cloud drive, or save it to Files.
+- **Desktop:** pick the groups, then **Export Settings** saves a `fathom-settings.json` file wherever you choose.
+- **Mobile:** **Export Settings** opens the share sheet, so you can send the file by email, Bluetooth, or a cloud drive, or save it to Files.
 
 ## Import
 
-Pick a `fathom-settings.json` file. Fathom shows the groups the file contains, all selected, and applies only the ones you keep checked:
+Press **Import Settings** and pick a `fathom-settings.json` file. Under **Choose what to import**, Fathom shows the groups the file contains, all selected, and applies only the ones you keep checked:
 
 - Preferences **merge** over your current ones, so importing a single group leaves the rest untouched.
-- The internet radio library is **replaced** with the file's stations.
+- The radio library is **replaced** with the file's stations.
 - YouTube's library is **added to**: what's in the file and not on this device comes back, and nothing already here is changed or removed.
-- Server addresses are set only for a server you're signed in to, and only when the file was made from that same server (Fathom knows it by the server's own id, not its name). The addresses that will be set are listed under **Servers** before you import, because they decide where this device sends your sign-in. A backup made before 1.0 doesn't carry that id, so it sets no addresses; set them by tapping your server under **Account** in **Settings**.
-- A setting the file has in a form this version can't read is skipped, and a number outside its range is brought back into it, so a damaged or hand-edited file can't leave the app unusable. A file made by a newer version of Fathom is refused.
+- Server addresses are set only for a server you're signed in to, and only when the file was made from that same server (Fathom knows it by the server's own id, not its name). The addresses that will be set are listed under **Servers** before you import, because they decide where this device sends your sign-in. A backup made with a version before 1.0.0-dev11 doesn't carry that id, so it sets no addresses; set them by tapping your server under **Account** in **Settings**.
+- A setting the file has in a form this version can't read is skipped, and a number outside its range is brought back into it, so a damaged or hand-edited file can't leave the app unusable. A file saved in a newer backup format than this version knows is refused, with "That file is not a valid Fathom settings backup."

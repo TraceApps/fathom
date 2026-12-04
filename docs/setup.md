@@ -4,22 +4,22 @@
 
 On first launch, Fathom asks for your Jellyfin server:
 
-1. Enter your **server address**, for example `http://192.168.1.10:8096` or `https://jellyfin.example.com`.
+1. Enter your **server address**, for example `http://192.168.1.10:8096` or `https://jellyfin.example.com`, or press **Find Servers on My Network** to have Fathom look for it.
 2. Sign in with your **Jellyfin username and password**.
 
-That is all that is required. Everything else, including the optional integrations below, is off until you turn it on.
+That is all that is required. The optional integrations below stay off until you set them up.
 
 !!! note "Server versions"
     Fathom follows current Jellyfin releases, including Jellyfin 12, and uses the API routes each release documents. Where an older server does not have one of those routes, Fathom falls back to the route that server does have, so older servers keep working.
 
 !!! tip "Quick Connect"
-    If your server has Jellyfin Quick Connect enabled, you can authorize Fathom from another signed-in device instead of typing a password.
+    If your server has Jellyfin Quick Connect enabled, press **Use Quick Connect** instead of typing a password. Fathom shows a code: open Quick Connect on a device where you're already signed in to Jellyfin and enter it there.
 
 Once connected, your libraries, Home layout, resume list, and Next Up appear straight away.
 
 ## Optional integrations
 
-Each of these lives in **Settings** and is off by default. Turn on only what you use.
+Each of these lives in **Settings**. Seerr, the Manage apps, YouTube and Internet radio stay off until you turn them on, so turn on only what you use.
 
 Everything Fathom connects to besides your Jellyfin server is in one place, **Settings → Connections**: Seerr, the Manage apps (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr), the download clients and MDBList. **Add Connection** lists them all with what each is for, and they all work the same way: **Save & Test** tries a connection before saving it, the list says how each one is doing, and **Disconnect** asks first.
 
@@ -49,21 +49,21 @@ Once connected, a **Manage** section appears in the navigation. The API keys and
 
 ### YouTube
 
-A complete YouTube client with no account and no ads. Turn it on in **Settings**, and see the [YouTube](youtube.md) page for what it includes.
+A complete YouTube client with no account and no ads. Turn on **Enable YouTube** in **Settings → YouTube**, and see the [YouTube](youtube.md) page for what it includes.
 
 ### Internet radio
 
-Add stations by URL or search the built-in [radio-browser.info](https://www.radio-browser.info) directory, organize them into groups and favorites, and play them with live time-shift (pause and rewind a live stream). See [Features → Internet radio](features.md#internet-radio).
+Turn on **Radio** in **Settings**. Add stations by URL or search the built-in [radio-browser.info](https://www.radio-browser.info) directory, organize them into groups and favorites, and play them with live time-shift (pause and rewind a live stream). See [Features → Internet radio](features.md#internet-radio).
 
 ### Ratings
 
-Optionally enrich detail pages with Rotten Tomatoes, IMDb, and community scores, plus Letterboxd, Metacritic, Trakt, and others through [MDBList](https://mdblist.com). Choose the sources you want in **Settings → Ratings**. The MDBList ones need MDBList connected: **Settings → Connections → Add Connection → MDBList** (the Ratings page links there too), with the free API key from your Preferences on mdblist.com. **Save & Test** checks that MDBList takes the key.
+Detail pages show the community score from your server, and Rotten Tomatoes and IMDb scores when Seerr or MDBList is connected. Letterboxd, Metacritic, Trakt, and others come from [MDBList](https://mdblist.com). Choose the sources you want in **Settings → Ratings**. The MDBList ones need MDBList connected: **Settings → Connections → Add Connection → MDBList** (the Ratings page links there too), with the free API key from your Preferences on mdblist.com. **Save & Test** checks that MDBList takes the key.
 
 ## Make it yours
 
-- **Themes**: light, dark, and AMOLED, with a custom accent color.
+- **Themes**: **Auto** (follows your system), **Light**, or **Dark**, with **AMOLED Black** and a custom accent color.
 - **Interface Size** (Linux and Windows): make everything bigger or smaller. **Automatic** follows your display, and on Linux it also sizes up on a dense screen, such as a 4K monitor, when your desktop's scaling is left at 100%.
 - **Home**: rearrange the rows to taste.
-- **Player**: video fit, default playback speed, a control bar you can style (glass, dark, or plain), and remappable keyboard shortcuts.
+- **Player**: video fit, default playback speed, a **Control Bar** you can style (**Glass**, **Dark Glass**, or **No Glass**), and remappable keyboard shortcuts.
 - **Search your settings**: the Settings screen has its own search, so you do not have to hunt for an option.
 - **Language**: Fathom follows your device's or desktop's language. Every language translated so far is used automatically; anything not yet translated shows in English. To add or improve a language, see [Translations](contributing.md#translations).

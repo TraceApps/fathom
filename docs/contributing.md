@@ -6,9 +6,9 @@ Fathom is built with [Flutter](https://flutter.dev). Contributions, bug reports,
 
 You need **Flutter 3.47** (Dart 3.13); CI builds with 3.47.2, and older versions don't build Fathom. Then, per platform:
 
-- **Linux**: clang, cmake, ninja, pkg-config and the development packages `libgtk-3-dev libsecret-1-dev libjson-glib-dev libjsoncpp-dev liblzma-dev libmpv-dev` (Debian and Ubuntu names). On Nix, `nix develop` gives you all of it.
+- **Linux**: clang, cmake, ninja, pkg-config and the development packages `libgtk-3-dev libsecret-1-dev libjson-glib-dev libjsoncpp-dev liblzma-dev libmpv-dev` (Debian and Ubuntu names). On Nix, `nix develop` gives you the right Flutter and Dart, and libmpv for the tests.
 - **Windows**: Visual Studio with the C++ workload, and a [Rust toolchain](https://rustup.rs) (the media-controls plugin compiles a small Rust library).
-- **Android**: the Android SDK.
+- **Android**: the Android SDK and a JDK, 17 or newer.
 
 ```bash
 flutter pub get
@@ -18,9 +18,9 @@ flutter build apk --release        # Android
 
 `scripts/build-apk.sh` is the signed release build and needs the project's signing key, so use `flutter build apk` for your own.
 
-`ffmpeg` is recommended but optional (it merges YouTube's separate video and audio streams for higher-quality downloads).
+`ffmpeg` is recommended but optional (it merges YouTube's separate video and audio streams for higher-quality downloads, and makes MP3s).
 
-For the packaged, self-contained AppImage that bundles libmpv, use [`tool/build_appimage.sh`](https://github.com/TraceApps/fathom/blob/main/tool/build_appimage.sh). It takes an `ARCH` of `x86_64` or `aarch64`.
+For the self-contained AppImage that bundles libmpv, as the releases are, run `BUNDLE_MPV=1 tool/build_appimage.sh` ([the script](https://github.com/TraceApps/fathom/blob/main/tool/build_appimage.sh)); without `BUNDLE_MPV` it uses the libmpv installed on your system. It takes an `ARCH` of `x86_64` or `aarch64`.
 
 ## Run the tests
 
@@ -29,7 +29,7 @@ flutter test                              # offline, deterministic
 flutter test --tags live --run-skipped    # hits real YouTube / network endpoints
 ```
 
-The tests need libmpv installed (`libmpv-dev` on Linux). The real-server tests run against a throwaway Jellyfin in Docker: start one with `eval "$(tool/server_test_setup.sh)"`, run `flutter test test/server/jellyfin_flows_test.dart`, and stop it with `tool/server_test_setup.sh stop`. Without the server they are skipped.
+The tests need libmpv installed (`libmpv-dev` on Linux). The real-server tests run against a throwaway Jellyfin in Docker: start one with `set -a; eval "$(tool/server_test_setup.sh)"; set +a` (so the test sees its address and sign-in), run `flutter test test/server/jellyfin_flows_test.dart`, and stop it with `tool/server_test_setup.sh stop`. Without the server they are skipped.
 
 ## Learn the codebase
 
@@ -69,7 +69,7 @@ The English source text may also change occasionally without renaming the key. T
 - **Media words.** For Movies, Shows, Seasons, Episodes, Collections and Playlists, use what streaming apps in your language say, not literal translations.
 - **Match the tone.** Fathom's English copy is short and direct ("Stop Recording?", "Move Existing Downloads?"). Try to keep that register rather than translating to a more formal style.
 - **Length awareness.** Some buttons are tight on phones and in the player controls. If your translation is significantly longer than the English, check it on a phone-sized window.
-- **Do not translate proper nouns or product names.** `Fathom`, `TraceApps`, `Jellyfin`, `Seerr`, `YouTube`, `SponsorBlock`, `DeArrow`, `Return YouTube Dislike`, `Trakt`, `IMDb`, `TMDB`, `GitHub`, `Ko-fi`, `ffmpeg`, `libmpv`, `Dolby Atmos` stay as-is.
+- **Do not translate proper nouns or product names.** `Fathom`, `TraceApps`, `Jellyfin`, `Seerr`, `YouTube`, `SponsorBlock`, `DeArrow`, `Return YouTube Dislike`, `Trakt`, `IMDb`, `TMDB`, `GitHub`, `Ko-fi`, `ffmpeg`, `libmpv`, `Dolby Atmos`, `Sonarr`, `Radarr`, `Lidarr`, `Prowlarr`, `Bazarr`, `qBittorrent`, `SABnzbd`, `MDBList`, `Rotten Tomatoes`, `Chromecast` stay as-is.
 
 ### For code contributors: instrumenting new strings
 
@@ -114,7 +114,7 @@ Do not add translations for locales you don't natively speak, and do not merge m
 
 ### What's translatable today vs not
 
-The whole interface is extracted: navigation, Home, libraries and detail pages, the video and music players, Live TV, YouTube, Seerr requests, downloads, Settings, and sign-in. Any new user-facing string is expected to land as a key in `app_en.arb` in the same commit, and `tool/i18n_guard.sh` flags hardcoded English in CI.
+The whole interface is extracted: navigation, Home, libraries and detail pages, the video and music players, Live TV, YouTube, Seerr requests, Sonarr, Radarr and Lidarr, server administration, downloads, Settings, and sign-in. Any new user-facing string is expected to land as a key in `app_en.arb` in the same commit, and `tool/i18n_guard.sh` flags hardcoded English in CI.
 
 Content from your server (titles, overviews, genres) comes from Jellyfin as it is, and settings-search keywords stay English.
 

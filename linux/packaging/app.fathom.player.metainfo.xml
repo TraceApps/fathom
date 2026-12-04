@@ -5,7 +5,7 @@
   <project_license>AGPL-3.0-or-later</project_license>
 
   <name>Fathom</name>
-  <summary>A modern Jellyfin desktop client with optional Seerr requests and a built-in YouTube player</summary>
+  <summary>All-in-one Jellyfin client with Seerr, YouTube, Sonarr, Radarr and Lidarr</summary>
 
   <developer id="io.github.traceapps">
     <name>TraceApps</name>
@@ -13,18 +13,27 @@
 
   <description>
     <p>
-      Fathom is a desktop Jellyfin client built with Flutter and media_kit
+      Fathom is an all-in-one Jellyfin client built with Flutter and media_kit
       (libmpv), so playback is mpv-grade: direct play with transcode fallback,
       proper subtitle and audio track handling, and hardware decoding.
     </p>
     <ul>
-      <li>Movies, TV, music, and Live TV, with mpv-grade playback and hardware decoding</li>
-      <li>One shared player across everything, with picture-in-picture and a pop-out desktop window</li>
+      <li>Movies, TV, music, and Live TV, with offline downloads and synced lyrics</li>
+      <li>One shared player across everything, with Boost Dialogue, picture-in-picture, and a pop-out window</li>
+      <li>Run your Jellyfin server from the app: users, libraries, scheduled tasks, transcoding, Live TV, and plugins</li>
       <li>Optional Seerr: discover, request, and manage requests without leaving the page</li>
-      <li>Optional ad-free YouTube client with subscriptions, playlists, and downloads</li>
-      <li>Ratings, watch together (SyncPlay), and full server administration</li>
+      <li>Optional ad-free YouTube client with subscriptions, playlists, SponsorBlock, and downloads</li>
+      <li>Optional Sonarr, Radarr, and Lidarr, with Prowlarr, Bazarr, qBittorrent, and SABnzbd behind them</li>
+      <li>Internet radio, ratings, and watch together (SyncPlay)</li>
     </ul>
   </description>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Home: the featured banner and Continue Watching</caption>
+      <image>https://raw.githubusercontent.com/TraceApps/fathom/main/docs/screenshots/01-home.png</image>
+    </screenshot>
+  </screenshots>
 
   <launchable type="desktop-id">app.fathom.player.desktop</launchable>
 
@@ -52,9 +61,49 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
-    <release version="0.9.0" date="2026-07-22">
+    <release version="0.13.1" date="2026-10-09">
       <description>
-        <p>Beta: full interface internationalization, refined player chrome, and desktop pop-out.</p>
+        <p>Interface Size for high-resolution screens, ffmpeg bundled on Windows, and readable download file names.</p>
+      </description>
+    </release>
+    <release version="0.13.0" date="2026-09-18">
+      <description>
+        <p>Watchlist, the Movie Night Wheel, a sleep timer on every player, and selecting several titles at once.</p>
+      </description>
+    </release>
+    <release version="0.12.0" date="2026-08-30">
+      <description>
+        <p>Downloads become a full offline library: whole series, seasons, and music.</p>
+      </description>
+    </release>
+    <release version="0.11.1" date="2026-08-15">
+      <description>
+        <p>Refresh Home from the toolbar or with F5, and fixes.</p>
+      </description>
+    </release>
+    <release version="0.11.0" date="2026-08-08">
+      <description>
+        <p>Android and Android TV, Android Auto, YouTube Shorts, and the Up Next prompt.</p>
+      </description>
+    </release>
+    <release version="0.10.1" date="2026-08-03">
+      <description>
+        <p>System media controls on Linux (MPRIS) and Windows, and playing through a YouTube playlist.</p>
+      </description>
+    </release>
+    <release version="0.10.0" date="2026-08-01">
+      <description>
+        <p>Backup and restore of settings, and a reorganized Settings screen.</p>
+      </description>
+    </release>
+    <release version="0.9.1" date="2026-07-30">
+      <description>
+        <p>Internet radio with time-shift, the Playback Info overlay, and ARM64 Linux builds.</p>
+      </description>
+    </release>
+    <release version="0.9.0" date="2026-07-25">
+      <description>
+        <p>Full interface translation support, refined player controls, and the desktop pop-out window.</p>
       </description>
     </release>
   </releases>

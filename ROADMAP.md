@@ -4,7 +4,7 @@ What's done, what's next, and what's parked. The client is feature-complete for 
 
 ## Road to 1.0
 
-- [x] **0.13.1 stable**: released, now getting real use.
+- [x] **0.13.1 stable**: released, then a run of 1.0 test builds (`1.0.0-dev01` onward) on the Dev channel.
 - [x] **Real-server tests**: the core flows (sign in, browse, search, play, resume, mark watched, favorites, subtitles) run in CI against real Jellyfin servers (10.8, 10.10 and the current release), so a break is caught by a failing check rather than by a user.
 - [x] **Decide 1.0's scope**: Linux, Windows, Android phones and tablets, and Android TV are in.
 - [x] **Translations**: open to everyone on Weblate.
@@ -24,17 +24,19 @@ What's done, what's next, and what's parked. The client is feature-complete for 
 ### Movies, TV, and music
 
 - [x] mpv-grade playback: direct play, transcode fallback, hardware decoding, audio passthrough, and a Playback Info overlay
+- [x] Native ExoPlayer on Android, the default on Android TV, for smooth 4K and HDR
+- [x] Boost Dialogue: quiet speech up and loud scenes down, on every platform and both Android players
 - [x] Resume, Next Up, next and previous episode, skip intro, recap, and credits, an Up Next prompt, chapters, and trickplay previews on the scrubber
 - [x] Every kind of subtitle: text, picture-based (PGS, VobSub), and subtitle files beside the video, with readable track names and online subtitle search through the server
 - [x] A Continue Watching row that follows what you actually watch, one card per show
 - [x] Extras, favorites, a watchlist, person pages, collections, and the Movie Night Wheel
 - [x] Music: albums, a play queue, now playing, shuffle and repeat, synced lyrics, ReplayGain, and scrobbling
-- [x] Offline downloads that behave like a real library
+- [x] Offline downloads that behave like a real library, and keep going in the background on Android
 
 ### Live TV, YouTube, and integrations
 
 - [x] Live TV, an EPG guide, and DVR with series rules
-- [x] Built-in ad-free YouTube client: search, subscriptions, playlists, comments, chapters, Shorts, a play queue, background audio, SponsorBlock, DeArrow, and downloads
+- [x] Built-in ad-free YouTube client: search, subscriptions, playlists, comments, captions, chapters, Shorts, a play queue, theater mode, picture-in-picture, background audio, SponsorBlock, DeArrow, Return YouTube Dislike, and downloads that keep going in the background
 - [x] Internet radio with live time-shift
 - [x] Seerr requests, ratings (Rotten Tomatoes, IMDb, community, and MDBList sources), watch together (SyncPlay), and casting to Chromecast and Google TV
 - [x] Server administration: users (every permission the web dashboard offers), libraries, scheduled tasks, sessions, transcoding, networking, branding, Live TV, backups, and plugins

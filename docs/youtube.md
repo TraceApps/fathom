@@ -5,7 +5,7 @@ Fathom includes a complete YouTube client, off by default. Turn on **Enable YouT
 ## What it includes
 
 - **Search** across videos, channels, and playlists.
-- **Subscriptions and feed groups**, plus your own **local playlists**.
+- **Subscriptions and feed groups**, plus your own **local playlists**. **Import Subscriptions** brings in your subscriptions from Google Takeout's `subscriptions.csv` or another YouTube app's export, and **Export Subscriptions** saves them to a file.
 - **Comments, captions**, a play queue, and **theater mode**.
 - **Picture in picture**: the mini player keeps a video playing while you browse, and on Android leaving Fathom floats the video in the system's picture-in-picture window (see [the player](features.md#the-player)).
 - **Chapters, the way YouTube shows them**: the current chapter's title sits in a pill beside the volume control and opens the chapter list, the seek bar splits into a segment per chapter, and hovering or dragging along the bar names the chapter you would land in.
@@ -40,7 +40,7 @@ Downloads run the same way as Jellyfin ones:
 On Android 11 and newer, finished downloads go to **Movies/Fathom** (video) and **Music/Fathom** (audio) unless you pick another folder, so they show up in the Files app, your gallery and other players. Long-press a download for **Open With** and **Share**. A folder outside the phone's main storage, such as an SD card, falls back to those defaults.
 
 !!! tip "Install ffmpeg on Linux"
-    YouTube serves anything above 360p, and for more and more videos everything, as separate video and audio streams, which `ffmpeg` merges. Without it you can download audio as M4A (MP3 needs ffmpeg too), and a 360p MP4 only where YouTube still offers one. MKV needs ffmpeg as well. Android has ffmpeg built in, and the Windows download includes it from 0.13.1 on.
+    YouTube serves anything above 360p, and for more and more videos everything, as separate video and audio streams, which `ffmpeg` merges. Without it you can download audio as M4A (MP3 needs ffmpeg too), and a 360p MP4 only where YouTube still offers one. MKV needs ffmpeg as well. Android has ffmpeg built in, and the Windows download includes it.
 
 ## Playback details
 
