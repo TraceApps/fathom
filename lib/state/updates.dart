@@ -58,8 +58,21 @@ class UpdateController extends AsyncNotifier<UpdateStatus?> {
   /// 'launch' checks once at startup; 'daily'/'weekly' check only when the
   /// interval has elapsed since the last check (so it's safe to call often).
   Future<void> maybeAutoCheck({bool startup = false}) async {
-    final prefs = ref.read(preferencesProvider).asData?.value;
-    if (prefs == null || !prefs.updateCheckOnStartup) return; // master off
+    // The launch check is asked for on the first frame, often before settings
+    // are read from secure storage (slow on Windows). Wait for them: there is
+    // no second launch trigger, so returning here skipped the check entirely.
+    final Prefs prefs;
+    final loaded = ref.read(preferencesProvider).asData?.value;
+    if (loaded != null) {
+      prefs = loaded;
+    } else {
+      try {
+        prefs = await ref.read(preferencesProvider.future);
+      } catch (_) {
+        return; // settings unreadable; nothing to go on
+      }
+    }
+    if (!ref.mounted || !prefs.updateCheckOnStartup) return; // master off
     switch (prefs.updateCheckFrequency) {
       case 'launch':
         if (startup) await check();
