@@ -24,8 +24,11 @@ class UpdateStatus {
 /// indicator) and on demand from the Updates screen. One call per launch is
 /// well within GitHub's unauthenticated rate limit for a desktop app.
 class UpdateController extends AsyncNotifier<UpdateStatus?> {
+  // Synchronous on purpose: an async build starts the controller as
+  // "loading", and the launch check (asked for in the same frame that creates
+  // it) took that for a check already in flight and skipped itself.
   @override
-  Future<UpdateStatus?> build() async {
+  UpdateStatus? build() {
     // While the app stays open, re-check periodically so Daily/Weekly still
     // picks up a build without a relaunch. Each tick is gated by the chosen
     // interval, so this only actually hits GitHub when a check is due.
