@@ -972,21 +972,21 @@
 <h2 id="connect-to-jellyfin">Connect to Jellyfin<a class="headerlink" href="#connect-to-jellyfin" title="Permanent link">&para;</a></h2>
 <p>On first launch, Fathom asks for your Jellyfin server:</p>
 <ol>
-<li>Enter your <strong>server address</strong>, for example <code>http://192.168.1.10:8096</code> or <code>https://jellyfin.example.com</code>.</li>
+<li>Enter your <strong>server address</strong>, for example <code>http://192.168.1.10:8096</code> or <code>https://jellyfin.example.com</code>, or press <strong>Find Servers on My Network</strong> to have Fathom look for it.</li>
 <li>Sign in with your <strong>Jellyfin username and password</strong>.</li>
 </ol>
-<p>That is all that is required. Everything else, including the optional integrations below, is off until you turn it on.</p>
+<p>That is all that is required. The optional integrations below stay off until you set them up.</p>
 <div class="admonition note">
 <p class="admonition-title">Server versions</p>
 <p>Fathom follows current Jellyfin releases, including Jellyfin 12, and uses the API routes each release documents. Where an older server does not have one of those routes, Fathom falls back to the route that server does have, so older servers keep working.</p>
 </div>
 <div class="admonition tip">
 <p class="admonition-title">Quick Connect</p>
-<p>If your server has Jellyfin Quick Connect enabled, you can authorize Fathom from another signed-in device instead of typing a password.</p>
+<p>If your server has Jellyfin Quick Connect enabled, press <strong>Use Quick Connect</strong> instead of typing a password. Fathom shows a code: open Quick Connect on a device where you're already signed in to Jellyfin and enter it there.</p>
 </div>
 <p>Once connected, your libraries, Home layout, resume list, and Next Up appear straight away.</p>
 <h2 id="optional-integrations">Optional integrations<a class="headerlink" href="#optional-integrations" title="Permanent link">&para;</a></h2>
-<p>Each of these lives in <strong>Settings</strong> and is off by default. Turn on only what you use.</p>
+<p>Each of these lives in <strong>Settings</strong>. Seerr, the Manage apps, YouTube and Internet radio stay off until you turn them on, so turn on only what you use.</p>
 <p>Everything Fathom connects to besides your Jellyfin server is in one place, <strong>Settings → Connections</strong>: Seerr, the Manage apps (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr), the download clients and MDBList. <strong>Add Connection</strong> lists them all with what each is for, and they all work the same way: <strong>Save &amp; Test</strong> tries a connection before saving it, the list says how each one is doing, and <strong>Disconnect</strong> asks first.</p>
 <h3 id="seerr-requests">Seerr (requests)<a class="headerlink" href="#seerr-requests" title="Permanent link">&para;</a></h3>
 <p>Point Fathom at your <a href="https://docs.jellyseerr.dev">Jellyseerr / Overseerr</a> instance to browse and request titles, then approve, decline, or manage requests without leaving the detail page. Download progress shows right on the page. In <strong>Settings → Connections</strong>, press <strong>Add Connection</strong> and pick <strong>Seerr</strong>. Give its address (for example <code>http://192.168.1.10:5055</code>), then either its API key (in Seerr under <strong>Settings → General</strong>; requests are then made as the admin) or switch to <strong>Sign In</strong> and use your Jellyfin or Seerr account, so requests are made as you. <strong>Save &amp; Test</strong> checks the address really is Seerr and that it takes the key before saving; when it doesn't, the page says why and nothing is saved, and <strong>Save Anyway</strong> keeps it all the same. Once connected, a <strong>Discover</strong> section appears in the navigation, under the Seerr logo.</p>
@@ -1001,17 +1001,17 @@
 <p>More than one server of an app, such as a 4K Radarr beside the usual one: <strong>Add Connection</strong>, pick the app again, and give the new server a name (such as 4K) with its address and API key. Each server is a row of its own, named after the app and the server (the first one is <strong>Main</strong> until you name it). One server of each app is in use at a time, marked <strong>In use</strong>; put another in use with <strong>Use This One</strong> on its page, or with <strong>Switch Server</strong> at the top of the Manage section. Each server keeps its own Defaults for New Titles, set while it's in use. Each needs a name and an address of its own. Disconnecting the one in use puts the next one that has its key in use. An app's other servers keep their API keys on this device too, out of backups: after a restore, each one says <strong>Needs API key</strong> until you give it its key again on its page.</p>
 <p>Once connected, a <strong>Manage</strong> section appears in the navigation. The API keys and the qBittorrent password stay on this device and are never included in <a href="../backup/">Backup &amp; Restore</a>.</p>
 <h3 id="youtube">YouTube<a class="headerlink" href="#youtube" title="Permanent link">&para;</a></h3>
-<p>A complete YouTube client with no account and no ads. Turn it on in <strong>Settings</strong>, and see the <a href="../youtube/">YouTube</a> page for what it includes.</p>
+<p>A complete YouTube client with no account and no ads. Turn on <strong>Enable YouTube</strong> in <strong>Settings → YouTube</strong>, and see the <a href="../youtube/">YouTube</a> page for what it includes.</p>
 <h3 id="internet-radio">Internet radio<a class="headerlink" href="#internet-radio" title="Permanent link">&para;</a></h3>
-<p>Add stations by URL or search the built-in <a href="https://www.radio-browser.info">radio-browser.info</a> directory, organize them into groups and favorites, and play them with live time-shift (pause and rewind a live stream). See <a href="../features/#internet-radio">Features → Internet radio</a>.</p>
+<p>Turn on <strong>Radio</strong> in <strong>Settings</strong>. Add stations by URL or search the built-in <a href="https://www.radio-browser.info">radio-browser.info</a> directory, organize them into groups and favorites, and play them with live time-shift (pause and rewind a live stream). See <a href="../features/#internet-radio">Features → Internet radio</a>.</p>
 <h3 id="ratings">Ratings<a class="headerlink" href="#ratings" title="Permanent link">&para;</a></h3>
-<p>Optionally enrich detail pages with Rotten Tomatoes, IMDb, and community scores, plus Letterboxd, Metacritic, Trakt, and others through <a href="https://mdblist.com">MDBList</a>. Choose the sources you want in <strong>Settings → Ratings</strong>. The MDBList ones need MDBList connected: <strong>Settings → Connections → Add Connection → MDBList</strong> (the Ratings page links there too), with the free API key from your Preferences on mdblist.com. <strong>Save &amp; Test</strong> checks that MDBList takes the key.</p>
+<p>Detail pages show the community score from your server, and Rotten Tomatoes and IMDb scores when Seerr or MDBList is connected. Letterboxd, Metacritic, Trakt, and others come from <a href="https://mdblist.com">MDBList</a>. Choose the sources you want in <strong>Settings → Ratings</strong>. The MDBList ones need MDBList connected: <strong>Settings → Connections → Add Connection → MDBList</strong> (the Ratings page links there too), with the free API key from your Preferences on mdblist.com. <strong>Save &amp; Test</strong> checks that MDBList takes the key.</p>
 <h2 id="make-it-yours">Make it yours<a class="headerlink" href="#make-it-yours" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Themes</strong>: light, dark, and AMOLED, with a custom accent color.</li>
+<li><strong>Themes</strong>: <strong>Auto</strong> (follows your system), <strong>Light</strong>, or <strong>Dark</strong>, with <strong>AMOLED Black</strong> and a custom accent color.</li>
 <li><strong>Interface Size</strong> (Linux and Windows): make everything bigger or smaller. <strong>Automatic</strong> follows your display, and on Linux it also sizes up on a dense screen, such as a 4K monitor, when your desktop's scaling is left at 100%.</li>
 <li><strong>Home</strong>: rearrange the rows to taste.</li>
-<li><strong>Player</strong>: video fit, default playback speed, a control bar you can style (glass, dark, or plain), and remappable keyboard shortcuts.</li>
+<li><strong>Player</strong>: video fit, default playback speed, a <strong>Control Bar</strong> you can style (<strong>Glass</strong>, <strong>Dark Glass</strong>, or <strong>No Glass</strong>), and remappable keyboard shortcuts.</li>
 <li><strong>Search your settings</strong>: the Settings screen has its own search, so you do not have to hunt for an option.</li>
 <li><strong>Language</strong>: Fathom follows your device's or desktop's language. Every language translated so far is used automatically; anything not yet translated shows in English. To add or improve a language, see <a href="../contributing/#translations">Translations</a>.</li>
 </ul>
@@ -1035,7 +1035,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 25, 2026 22:24:45 UTC">November 25, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 22:44:39 UTC">December 4, 2026</span>
   </span>
 
     

@@ -847,9 +847,9 @@
 
 
 <h1 id="updates-and-channels">Updates and channels<a class="headerlink" href="#updates-and-channels" title="Permanent link">&para;</a></h1>
-<p>Fathom updates itself. On Linux it swaps the AppImage in place and relaunches; on Windows it replaces the install folder and relaunches (this works the same way whether you installed via the <code>.exe</code> installer or just extracted the zip, both land in a folder Fathom owns); on Android it downloads the APK and hands it to the system installer (you confirm the prompt, granting "install unknown apps" the first time). You can also just download a newer build from <a href="https://github.com/TraceApps/fathom/releases">Releases</a> at any time.</p>
-<p>On Linux this works for the AppImage. A Nix or source build shows <strong>View on GitHub</strong> instead: update it the way you installed it (<code>nix run</code> or <code>nix build</code> again, or a new build).</p>
-<p>Open <strong>Settings → Updates</strong> to check manually, choose a channel, and turn automatic checking on or off. When it is on, pick how often it checks: every launch, daily, or weekly (a daily or weekly check also runs in the background while the app stays open, so you do not have to relaunch to pick it up).</p>
+<p>Fathom updates itself. On Linux it swaps the AppImage in place and relaunches; on Windows it copies the new build over the folder Fathom runs from and relaunches (the installer's folder always allows this; keep an extracted zip somewhere you can write to, not Program Files); on Android it downloads the APK and hands it to the system installer (you confirm the prompt, granting "install unknown apps" the first time). You can also just download a newer build from <a href="https://github.com/TraceApps/fathom/releases">Releases</a> at any time.</p>
+<p>On Linux this works for the AppImage, as long as its folder is one you can write to: the new file is downloaded beside the old one and then takes its place. A Nix or source build shows <strong>View on GitHub</strong> instead: update it the way you installed it (<code>nix run</code> or <code>nix build</code> again, or a new build).</p>
+<p>Open <strong>Settings → Updates</strong> to check manually, choose a channel, and turn <strong>Automatic Update Checks</strong> on or off (on at first). When it is on, pick how often it checks: <strong>Every Launch</strong> (the default), <strong>Daily</strong>, or <strong>Weekly</strong> (a daily or weekly check also runs in the background while the app stays open, so you do not have to relaunch to pick it up).</p>
 <h2 id="channels">Channels<a class="headerlink" href="#channels" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -861,7 +861,7 @@
 <tbody>
 <tr>
 <td><strong>Stable</strong></td>
-<td>Only full releases (for example <code>0.13.1</code>). The default.</td>
+<td>Only full releases (for example <code>1.0.0</code>). The default.</td>
 </tr>
 <tr>
 <td><strong>Dev</strong></td>
@@ -869,11 +869,11 @@
 </tr>
 </tbody>
 </table>
-<p>The updater always offers the newest version for your channel and downloads the build that matches your platform and CPU architecture automatically (x86_64 vs aarch64 on Linux; a universal APK on Android). When a new build is found, Fathom shows a dismissible banner and, on Linux and Android, a native system notification.</p>
+<p>The updater always offers the newest version for your channel and downloads the build that matches your platform and CPU architecture automatically (x86_64 vs aarch64 on Linux; a universal APK on Android). When a new build is found, Fathom shows a dismissible banner and a notification in the bell, plus a system notification on Linux, Windows and Android, once per new version (turn it off with <strong>Update Available</strong> under <strong>Settings → General → Notifications</strong>).</p>
 <h2 id="how-versions-work">How versions work<a class="headerlink" href="#how-versions-work" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Stable releases</strong> are plain versions like <code>0.13.1</code>.</li>
-<li><strong>Dev builds</strong> are pre-releases named <code>0.13.1-dev01</code>, <code>0.13.1-dev02</code>, and so on. The Dev channel tracks these in order and rolls you onto the next stable release when it lands.</li>
+<li><strong>Stable releases</strong> are plain versions like <code>1.0.0</code>.</li>
+<li><strong>Dev builds</strong> are pre-releases named for the version they lead up to, with a number after it: the test builds for 1.0.0 were <code>1.0.0-dev01</code>, <code>1.0.0-dev02</code>, and so on. The Dev channel tracks these in order and moves you onto the stable release when it comes out.</li>
 <li>A floating <strong><code>dev-latest</code></strong> pre-release always points at the newest dev build, as a stable download link. The in-app updater tracks the numbered builds, not this alias.</li>
 </ul>
 <div class="admonition note">
@@ -902,7 +902,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 29, 2026 10:44:52 UTC">November 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 22:44:39 UTC">December 4, 2026</span>
   </span>
 
     
