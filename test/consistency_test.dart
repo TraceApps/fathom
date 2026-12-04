@@ -125,10 +125,14 @@ void main() {
     // Example file names and version strings in the README, roadmap, and docs
     // site go stale quietly after a release. Bumping pubspec's minor version
     // fails this until they are refreshed along with the rest of the docs.
-    final minor = RegExp(r'^version: 0\.(\d+)\.', multiLine: true)
-        .firstMatch(File('pubspec.yaml').readAsStringSync())!
-        .group(1);
-    final version = RegExp(r'(?<![\d.])0\.(\d+)\.\d+');
+    // Only versions of the current major are Fathom's own: other x.y.z
+    // numbers on these pages are Jellyfin's, Flutter's and so on.
+    final current = RegExp(r'^version: (\d+)\.(\d+)\.', multiLine: true)
+        .firstMatch(File('pubspec.yaml').readAsStringSync());
+    expect(current, isNotNull, reason: 'pubspec.yaml has no version line');
+    final major = current!.group(1)!;
+    final minor = current.group(2)!;
+    final version = RegExp('(?<![\\d.])$major\\.(\\d+)\\.\\d+');
     final pages = [
       File('README.md'),
       File('ROADMAP.md'),
@@ -145,7 +149,7 @@ void main() {
       }
     }
     expect(stale, isEmpty,
-        reason: 'Refresh these for 0.$minor and check the pages around them '
-            'for other outdated details:\n${stale.join('\n')}');
+        reason: 'Refresh these for $major.$minor and check the pages around '
+            'them for other outdated details:\n${stale.join('\n')}');
   });
 }

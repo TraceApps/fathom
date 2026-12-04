@@ -2,27 +2,51 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import '../l10n/generated/app_localizations.dart';
+
 /// A kind of segment SponsorBlock knows about.
 ///
 /// Each is toggled separately, because they're not the same thing: skipping a
 /// paid ad read is uncontroversial, skipping the creator's own outro is a
 /// preference, and skipping "filler" is a matter of taste.
 enum SponsorCategory {
-  sponsor('sponsor', 'Sponsor', 'Paid promotion or a paid ad read'),
-  selfpromo('selfpromo', 'Self-Promotion', "The creator's own merch, Patreon or plugs"),
-  interaction('interaction', 'Interaction Reminder', '"Like and subscribe"'),
-  intro('intro', 'Intro', 'Intermission or intro animation'),
-  outro('outro', 'Outro', 'Endcards and credits'),
-  preview('preview', 'Preview / Recap', 'A recap, or a preview of what is coming'),
-  filler('filler', 'Filler', 'Tangents and jokes that add no information'),
-  musicOfftopic('music_offtopic', 'Non-Music', 'Non-music sections of a music video');
+  sponsor('sponsor'),
+  selfpromo('selfpromo'),
+  interaction('interaction'),
+  intro('intro'),
+  outro('outro'),
+  preview('preview'),
+  filler('filler'),
+  musicOfftopic('music_offtopic');
 
-  const SponsorCategory(this.id, this.label, this.description);
+  const SponsorCategory(this.id);
 
   /// The value SponsorBlock uses on the wire.
   final String id;
-  final String label;
-  final String description;
+
+  /// The category's name, in the app's language.
+  String label(AppLocalizations l) => switch (this) {
+        sponsor => l.prefsSbCatSponsor,
+        selfpromo => l.prefsSbCatSelfpromo,
+        interaction => l.prefsSbCatInteraction,
+        intro => l.prefsSbCatIntro,
+        outro => l.prefsSbCatOutro,
+        preview => l.prefsSbCatPreview,
+        filler => l.prefsSbCatFiller,
+        musicOfftopic => l.prefsSbCatMusicOfftopic,
+      };
+
+  /// What the category covers, under its checkbox in Settings.
+  String description(AppLocalizations l) => switch (this) {
+        sponsor => l.prefsSbCatSponsorSub,
+        selfpromo => l.prefsSbCatSelfpromoSub,
+        interaction => l.prefsSbCatInteractionSub,
+        intro => l.prefsSbCatIntroSub,
+        outro => l.prefsSbCatOutroSub,
+        preview => l.prefsSbCatPreviewSub,
+        filler => l.prefsSbCatFillerSub,
+        musicOfftopic => l.prefsSbCatMusicOfftopicSub,
+      };
 
   static SponsorCategory? fromId(String id) {
     for (final c in values) {

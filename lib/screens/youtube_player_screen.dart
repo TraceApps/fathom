@@ -784,7 +784,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         showSnack(
           context,
           l.playerSkippedSegment(
-              s.category.label.toLowerCase(), s.length.inSeconds),
+              s.category.label(l), s.length.inSeconds),
           duration: const Duration(seconds: 4),
           actionLabel: l.playerUndo,
           onAction: () => unawaited(_player.seek(s.start)),
@@ -1458,7 +1458,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         ],
         markers: [
           for (final s in _sponsors)
-            (position: s.start, label: l.playerSkipSegment(s.category.label)),
+            (position: s.start, label: l.playerSkipSegment(s.category.label(l))),
         ],
       ))),
       // In the PiP window the system owns the window's shape: the fullscreen

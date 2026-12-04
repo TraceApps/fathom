@@ -291,7 +291,7 @@ class _YoutubeExoPlayerState extends ConsumerState<YoutubeExoPlayer> {
         showSnack(
           context,
           l.playerSkippedSegment(
-              seg.category.label.toLowerCase(), seg.length.inSeconds),
+              seg.category.label(l), seg.length.inSeconds),
           duration: const Duration(seconds: 4),
           actionLabel: l.playerUndo,
           onAction: () => _controller.seekTo(seg.start),
