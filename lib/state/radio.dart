@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/radio_station.dart';
 import '../services/secure_http.dart';
+import '../services/user_agent.dart';
 import 'preferences.dart';
 import 'providers.dart';
 
@@ -160,12 +161,12 @@ class RadioController extends AsyncNotifier<List<RadioStation>> {
   // radio-browser is a pool of community mirrors and any single one can be down
   // or unreachable from a given network (this is why search worked on desktop
   // but not mobile). `all.api` is the DNS round-robin the project recommends;
-  // the named hosts are fallbacks if that entry is having a bad day.
+  // the named hosts are fallbacks if that entry is having a bad day (nl1 and
+  // at1 were retired; the project's /json/servers list is the source).
   static const _mirrors = [
     'https://all.api.radio-browser.info',
     'https://de1.api.radio-browser.info',
-    'https://nl1.api.radio-browser.info',
-    'https://at1.api.radio-browser.info',
+    'https://de2.api.radio-browser.info',
   ];
 
   Future<List<RadioStation>> search(String query) async {
@@ -178,7 +179,7 @@ class RadioController extends AsyncNotifier<List<RadioStation>> {
     // radio-browser asks clients to send a descriptive User-Agent (app + version);
     // some mirrors reject bare/blank agents.
     final opts = Options(headers: {
-      'User-Agent': 'Fathom/0.9.0 (+https://github.com/TraceApps/fathom)',
+      'User-Agent': fathomUserAgent,
     });
     for (final host in _mirrors) {
       try {
