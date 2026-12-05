@@ -30,6 +30,9 @@ class YtStreamRecovery {
     _subs = [
       player.stream.log.listen((e) {
         _logToDiagnostics(e);
+        if (YtDropoutWatch.audioBroke(e.prefix, e.text)) {
+          _audioBrokeAt = DateTime.now();
+        }
         if (watch.refusedAfterReconnect(e.prefix, e.text)) {
           debugPrint('[yt] stream refused: ${e.text.trim()}');
           unawaited(recover());
@@ -88,12 +91,17 @@ class YtStreamRecovery {
   final YtStallWatch _stall = YtStallWatch();
   bool _checking = false;
   DateTime? _audioRestartedAt;
+  // When mpv last said the audio itself broke (see YtDropoutWatch.audioBroke).
+  DateTime? _audioBrokeAt;
   // Gave up on a stall; pressing Play starts a fresh run of tries.
   bool _stallGaveUp = false;
 
   /// The screen opened a stream itself (first load, a quality change): watch
   /// that one afresh.
-  void streamOpened() => _stall.reset();
+  void streamOpened() {
+    _stall.reset();
+    _audioBrokeAt = null;
+  }
 
   Future<void> _checkStall() async {
     if (_checking || _disposed || _stallGaveUp || live || !ready) return;
@@ -107,29 +115,41 @@ class YtStreamRecovery {
       final seeking = await native.getProperty('seeking') == 'yes';
       final waiting = await native.getProperty('paused-for-cache') == 'yes';
       if (_disposed || _recovery != null) return;
+      final broke = _audioBrokeAt;
+      // mpv said the audio stream broke (a decoder error after a skip, a cut
+      // connection): an output restart does nothing for that, and only
+      // delayed the reload.
+      final streamBroke = broke != null &&
+          DateTime.now().difference(broke) < const Duration(minutes: 1);
       final stall = _stall.sample(
         position: player.state.position,
         duration: player.state.duration,
         audioPts: audio,
         playing: player.state.playing,
         loading: seeking || waiting || player.state.buffering,
+        audioBroke: streamBroke,
       );
       if (stall == null) return;
       final at = player.state.position.inSeconds;
       final what = stall == YtStall.silent ? 'audio stopped' : 'stream froze';
       // The audio output itself can die (an audio route or audio server
       // change) with the stream fine, or block and stop the clock: restarting
-      // it is instant. Once a minute at most.
+      // it is instant. Once a minute at most, and not for a broken stream.
       final now = DateTime.now();
       final last = _audioRestartedAt;
-      if (last == null || now.difference(last) > const Duration(minutes: 1)) {
+      if (!streamBroke &&
+          (last == null || now.difference(last) > const Duration(minutes: 1))) {
         _audioRestartedAt = now;
         debugPrint('[yt] $what at ${at}s while playing; restarting audio output');
         await native.command(['ao-reload']);
         return;
       }
       // Give the restart a moment to take effect.
-      if (now.difference(last) < YtStallWatch.silentAfter) return;
+      if (!streamBroke &&
+          last != null &&
+          now.difference(last) < YtStallWatch.silentAfter) {
+        return;
+      }
       debugPrint('[yt] $what at ${at}s; reloading the stream');
       if (await recover()) return;
       // Out of tries, or no fresh link right now. Don't skip to the next
@@ -224,6 +244,7 @@ class YtStreamRecovery {
       final start = pos > Duration.zero ? pos : null;
       _reloadAt = pos;
       _stall.reset();
+      _audioBrokeAt = null;
       if (s.isAdaptive && !fellBack) {
         final label = openQuality?.label;
         final q = s.qualities.where((x) => x.label == label).firstOrNull ??
@@ -234,6 +255,7 @@ class YtStreamRecovery {
         openQuality = q;
         await player.open(Media(q.url, start: start), play: play);
         await player.setAudioTrack(AudioTrack.uri(s.audioUrl!));
+        _audioBrokeAt = null; // the old stream's last errors, not this one's
       } else {
         // Muxed: keep the viewer's pick if the fresh list still has it.
         final u = s.muxedQualities
@@ -243,6 +265,7 @@ class YtStreamRecovery {
             s.muxedUrl;
         if (u == null) return false;
         await player.open(Media(u, start: start), play: play);
+        _audioBrokeAt = null; // the old stream's last errors, not this one's
       }
       final c = caption;
       if (c != null) {
