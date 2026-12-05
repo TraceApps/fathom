@@ -115,11 +115,16 @@ class ExoVideoPlayer(
     // YouTube's adaptive streams, which are delivered as two separate URLs.
     private val dataSourceFactory: DefaultDataSource.Factory
 
+    // Set in init; the broadcast-caption fallback lives here (see init).
+    private val extractorsFactory: DefaultExtractorsFactory
+
     // Builds the video source when a sideloaded subtitle is attached: parses the
     // WebVTT into cues during extraction (the path 1.4+ requires), so the text
     // renderer accepts it. Lazy — dataSourceFactory is set in init.
     private val subtitleSourceFactory: DefaultMediaSourceFactory by lazy {
-        DefaultMediaSourceFactory(dataSourceFactory)
+        // The same extractors as the player's own factory, so a recording with
+        // a subtitle file beside it keeps its broadcast captions.
+        DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
             .experimentalParseSubtitlesDuringExtraction(true)
     }
 
@@ -164,7 +169,7 @@ class ExoVideoPlayer(
         // CEA-608 CC1 format tells it to look anyway (a real descriptor still
         // wins). This is what makes live captions selectable — the piece the
         // media_kit/mpv path could never do. (Idea from Moonfin's Media3 backend.)
-        val extractorsFactory = DefaultExtractorsFactory()
+        extractorsFactory = DefaultExtractorsFactory()
             .setTsExtractorMode(TsExtractor.MODE_SINGLE_PMT)
             .setTsSubtitleFormats(
                 listOf(
@@ -262,6 +267,20 @@ class ExoVideoPlayer(
                 val subtitleLang = call.argument<String>("subtitleLang")
                 val subtitleLabel = call.argument<String>("subtitleLabel")
                 val subtitleMime = call.argument<String>("subtitleMime") ?: MimeTypes.TEXT_VTT
+                // Subtitle files the server keeps beside a video (a .srt next to
+                // it): not in the stream, so offered as extra tracks, in this
+                // order after the file's own, and shown only when picked.
+                val sideloads = (call.argument<List<Map<String, Any?>>>("subtitles")
+                    ?: emptyList()).mapNotNull { s ->
+                    val u = s["url"] as? String ?: return@mapNotNull null
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(u))
+                        .setMimeType(s["mime"] as? String)
+                        .setLanguage(s["lang"] as? String)
+                        .setLabel(s["label"] as? String)
+                        .setSelectionFlags(
+                            if (s["forced"] == true) C.SELECTION_FLAG_FORCED else 0)
+                        .build()
+                }
                 val startMs = (call.argument<Number>("startPositionMs"))?.toLong() ?: 0L
                 val play = call.argument<Boolean>("play") ?: true
                 if (url == null) {
@@ -269,6 +288,7 @@ class ExoVideoPlayer(
                     return
                 }
                 val isHls = url.contains(".m3u8") || url.contains("streamMode=hls")
+                audioChecked = false
 
                 // A sideloaded subtitle (YouTube WebVTT). Attached as a
                 // SubtitleConfiguration and built through a DefaultMediaSourceFactory
@@ -299,22 +319,22 @@ class ExoVideoPlayer(
                     )
                 }
 
+                val configs = listOfNotNull(subtitleConfig) + sideloads
+
                 if (!audioUrl.isNullOrEmpty() && !isHls) {
                     // Video (+ optional parsed subtitle) as one source, then merge the
                     // separate audio-only track.
                     val videoItem = MediaItem.Builder().setUri(url).apply {
-                        if (subtitleConfig != null) {
-                            setSubtitleConfigurations(listOf(subtitleConfig))
-                        }
+                        if (configs.isNotEmpty()) setSubtitleConfigurations(configs)
                     }.build()
                     val videoSource = subtitleSourceFactory.createMediaSource(videoItem)
                     val audioSource = ProgressiveMediaSource.Factory(dataSourceFactory)
                         .createMediaSource(MediaItem.fromUri(audioUrl))
                     player.setMediaSource(
                         MergingMediaSource(videoSource, audioSource), startMs)
-                } else if (subtitleConfig != null) {
+                } else if (configs.isNotEmpty()) {
                     val item = MediaItem.Builder().setUri(url)
-                        .setSubtitleConfigurations(listOf(subtitleConfig))
+                        .setSubtitleConfigurations(configs)
                         .build()
                     player.setMediaSource(
                         subtitleSourceFactory.createMediaSource(item), startMs)
@@ -392,7 +412,22 @@ class ExoVideoPlayer(
     private fun typedGroups(type: Int): List<Tracks.Group> =
         player.currentTracks.groups.filter { it.type == type }
 
+    // Set once a load's tracks have been checked for playable audio.
+    private var audioChecked = false
+
     private fun pushTracks(tracks: Tracks) {
+        // A file whose audio the device can't play (no decoder, no passthrough)
+        // would otherwise run in silence with no error. Said once per load, so
+        // the app can ask the server for a converted stream.
+        val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        if (!audioChecked && audio.isNotEmpty()) {
+            audioChecked = true
+            // Counting tracks past the decoder's stated limits too: the player
+            // still tries those, as it does for video.
+            if (audio.none { it.isSupported(true) }) {
+                events?.success(mapOf("event" to "noPlayableAudio"))
+            }
+        }
         fun list(type: Int) = tracks.groups.filter { it.type == type }.mapIndexed { i, g ->
             val fmt = g.mediaTrackGroup.getFormat(0)
             mapOf(

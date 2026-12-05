@@ -94,10 +94,24 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
   Timer? _hideTimer;
   Timer? _reportTimer;
   StreamSubscription<String>? _errSub;
+  StreamSubscription<void>? _noAudioSub;
   IconData? _flashIcon;
   Timer? _flashTimer;
   double _speed = 1.0;
   int _bitrate = 0; // 0 = Auto
+  // Set once playback has fallen back to a server transcode, so a second
+  // failure shows the error instead of looping.
+  bool _triedTranscode = false;
+  // How the fallback asked for the stream, so a quality change keeps it: the
+  // audio track to convert (video copied), or null for a full transcode.
+  int? _fallbackAudioIndex;
+  // Whether the first load was told to play (a SyncPlay follower starts
+  // paused), and whether playback has really got going since. A failure
+  // after that (a dropped connection an hour in) shows the error rather than
+  // quietly switching to a transcode, as on the desktop player.
+  bool _loadPlay = true;
+  bool _playbackStarted = false;
+  bool _retrying = false;
   bool _statsOpen = false;
   // Media Segments (Skip Intro / Skip Credits). Empty until fetched; the active
   // segment drives the on-screen skip button. _autoSkipped dedups a segment we
@@ -200,9 +214,8 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
   @override
   void initState() {
     super.initState();
-    _errSub = _controller.errors.listen((e) {
-      if (mounted) setState(() => _error = e);
-    });
+    _errSub = _controller.errors.listen(_onPlaybackError);
+    _noAudioSub = _controller.noPlayableAudio.listen((_) => _onNoPlayableAudio());
     _controller.state.addListener(_onState);
     _controller.textTracks.addListener(_onTracks);
     _controller.audioTracks.addListener(_onTracks);
@@ -373,16 +386,59 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     }
   }
 
+  /// The text subtitle files the server keeps beside the video. They aren't
+  /// in the stream, so the player is handed them as extra tracks, after the
+  /// file's own. Picture ones (a .sup) are left out: the player can't read
+  /// them from a separate file.
+  List<SubtitleStream> get _externalSubtitles => [
+        for (final s in _serverSubtitles)
+          if (s.isExternal && s.isTextSubtitleStream) s
+      ];
+  List<ExoSubtitleFile> _subtitleFiles = const [];
+  // The server tracks behind [_subtitleFiles], in the same order: a file in
+  // a format the player can't read is left out of both.
+  List<SubtitleStream> _loadedExternals = const [];
+
+  List<ExoSubtitleFile> _externalSubtitleFiles(
+      JellyfinClient client, Session session) {
+    final l = AppLocalizations.of(context);
+    final files = <ExoSubtitleFile>[];
+    final streams = <SubtitleStream>[];
+    for (final s in _externalSubtitles) {
+      final f = exoSubtitleFile(
+        client.subtitleUrl(
+          baseUrl: session.baseUrl,
+          token: session.accessToken,
+          itemId: widget.item.id,
+          index: s.index,
+          deliveryUrl: s.deliveryUrl,
+          codec: s.codec,
+        ),
+        language: s.language,
+        label: serverSubtitleLabel(l, s),
+        forced: s.isForced,
+      );
+      if (f == null) continue;
+      files.add(f);
+      streams.add(s);
+    }
+    _loadedExternals = streams;
+    return files;
+  }
+
   /// The menu's names for [tracks]: the server's, when it lists the same
   /// number of them (a transcode can hand the player a different set, and a
   /// wrong name is worse than a plain one); otherwise the file's own label,
   /// its language by name, or "Track 2". Repeats are numbered.
   List<String> _trackNames(AppLocalizations l, List<ExoTrack> tracks,
       {required bool subtitle}) {
+    // The file's own tracks, then the files beside it in the order they were
+    // handed to the player.
     final inFile = subtitle
         ? [
             for (final s in _serverSubtitles)
-              if (!s.isExternal) s
+              if (!s.isExternal) s,
+            ..._loadedExternals,
           ]
         : const <SubtitleStream>[];
     final names = <String>[
@@ -403,7 +459,10 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     _session = session;
     final client = ref.read(jellyfinClientProvider);
     _client = client; // for dispose()
-    if (!_isLive) unawaited(_loadTrackNames(client, session));
+    // The track names (and the subtitle files beside the video) are fetched
+    // alongside the stream; the files have to be known before it loads.
+    final trackNames =
+        _isLive ? Future<void>.value() : _loadTrackNames(client, session);
     try {
       // Live TV opens a tuner (which must be handed back on exit) and never
       // resumes or reports progress; VOD opens a normal stream and does both.
@@ -442,11 +501,14 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
         }
         return;
       }
+      // What audio plays here can change with a receiver switched on.
+      await detectPlayableAudio();
       final url = await client.openVideoStream(
         baseUrl: session.baseUrl,
         userId: session.userId,
         token: session.accessToken,
         itemId: widget.item.id,
+        exoPlayer: true,
       );
       // Resume ticks are 100ns units; ExoPlayer wants milliseconds.
       final resumeMs = widget.resume
@@ -469,11 +531,15 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
       }
       // Wait for the platform view to bind its channel, then load.
       await _waitForAttach();
+      await trackNames;
       if (!mounted) return;
+      _subtitleFiles = _externalSubtitleFiles(client, session);
       // The initial seek to startAt isn't a user action; don't let it broadcast.
       if (inGroupVod) _suppressGroup();
       _lastPos = startAt;
-      await _controller.load(url, start: startAt, play: !syncing);
+      _loadPlay = !syncing;
+      await _controller.load(url,
+          subtitles: _subtitleFiles, start: startAt, play: !syncing);
       _started = true;
       unawaited(client.reportPlaybackStart(
         baseUrl: session.baseUrl,
@@ -637,6 +703,75 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     } catch (_) {}
   }
 
+  /// A file the device can't decode (a 10-bit video on an 8-bit decoder, a
+  /// resolution past the decoder's limit) fails in the player. Like the desktop
+  /// player, retry once through a server transcode from the same spot before
+  /// showing the error. Live channels are already the server's own stream.
+  /// The file's audio can't be played here (the server direct-played it
+  /// anyway, which Jellyfin does when no audio track is flagged default).
+  /// The converted stream fixes that; if even that has none, the video plays
+  /// on rather than being covered by an error.
+  void _onNoPlayableAudio() {
+    final s = _session;
+    if (!mounted || _isLive || _triedTranscode || s == null) return;
+    _triedTranscode = true;
+    // Only the audio needs converting: ask for the default track by number,
+    // so the video is copied rather than re-encoded.
+    final audio = _serverAudio;
+    _fallbackAudioIndex = audio.isEmpty
+        ? null
+        : audio.firstWhere((a) => a.isDefault, orElse: () => audio.first).index;
+    unawaited(_retryWithTranscode(
+        s, AppLocalizations.of(context).playerVideoUnplayable));
+  }
+
+  void _onPlaybackError(String message) {
+    if (!mounted) return;
+    // The stream being replaced can still fail on its way out.
+    if (_retrying) return;
+    final s = _session;
+    if (!_isLive && !_triedTranscode && !_playbackStarted && s != null) {
+      _triedTranscode = true;
+      _fallbackAudioIndex = null;
+      unawaited(_retryWithTranscode(s, message));
+      return;
+    }
+    setState(() =>
+        _error = AppLocalizations.of(context).playerPlaybackFailed(message));
+  }
+
+  Future<void> _retryWithTranscode(Session s, String firstError) async {
+    final pos = _controller.state.value.position;
+    final start = pos > Duration.zero ? pos : _lastPos;
+    _retrying = true;
+    try {
+      final url = await ref.read(jellyfinClientProvider).openVideoStream(
+            baseUrl: s.baseUrl,
+            userId: s.userId,
+            token: s.accessToken,
+            itemId: widget.item.id,
+            forceTranscode: _fallbackAudioIndex == null,
+            remuxAudioIndex: _fallbackAudioIndex,
+            maxBitrate: _bitrate > 0 ? _bitrate : null,
+            exoPlayer: true,
+          );
+      if (!mounted) return;
+      // Resuming at the same spot isn't a group seek, and a follower still
+      // waits for the group to start.
+      if (_inGroup) _suppressGroup();
+      await _controller.load(url,
+          subtitles: _subtitleFiles, start: start, play: _loadPlay);
+      if (mounted && _error != null) setState(() => _error = null);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error =
+            AppLocalizations.of(context).playerPlaybackFailed(firstError));
+      }
+    } finally {
+      _retrying = false;
+    }
+  }
+
   Future<void> _reloadAtBitrate(int bitrate) async {
     final s = _session;
     if (s == null) return;
@@ -648,9 +783,14 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
             userId: s.userId,
             token: s.accessToken,
             itemId: widget.item.id,
+            // Once the device has failed on the file, stay on the fallback.
+            forceTranscode: _triedTranscode && _fallbackAudioIndex == null,
+            remuxAudioIndex: _triedTranscode ? _fallbackAudioIndex : null,
             maxBitrate: bitrate > 0 ? bitrate : null,
+            exoPlayer: true,
           );
-      await _controller.load(url, start: pos, play: true);
+      await _controller.load(url,
+          subtitles: _subtitleFiles, start: pos, play: true);
     } catch (_) {}
   }
 
@@ -848,6 +988,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
   void _onState() {
     if (!mounted) return;
     final s = _controller.state.value;
+    if (s.playing && !s.buffering && !_retrying) _playbackStarted = true;
     SystemPipControls.update(owner: this, playing: s.playing);
     // A live broadcast never "ends"; only VOD auto-closes on completion.
     if (s.ended && _started && !_isLive) {
@@ -1562,6 +1703,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     _reportTimer?.cancel();
     _flashTimer?.cancel();
     _errSub?.cancel();
+    _noAudioSub?.cancel();
     for (final f in [
       _fSeek,
       _fPlay,

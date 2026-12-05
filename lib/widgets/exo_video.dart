@@ -90,6 +90,11 @@ class ExoVideoController {
   final _errors = StreamController<String>.broadcast();
   Stream<String> get errors => _errors.stream;
 
+  /// Fires when the loaded file has audio but none the device can play, so
+  /// it would run in silence.
+  final _noPlayableAudio = StreamController<void>.broadcast();
+  Stream<void> get noPlayableAudio => _noPlayableAudio.stream;
+
   bool get isAttached => _method != null;
 
   /// Wired by [ExoVideo] when the platform view is created.
@@ -141,6 +146,8 @@ class ExoVideoController {
         cues.value = '${event['text'] ?? ''}';
       case 'error':
         _errors.add('${event['message']}');
+      case 'noPlayableAudio':
+        _noPlayableAudio.add(null);
     }
   }
 
@@ -168,6 +175,7 @@ class ExoVideoController {
           String? subtitleLang,
           String? subtitleLabel,
           String? subtitleMime,
+          List<ExoSubtitleFile> subtitles = const [],
           Duration start = Duration.zero,
           bool play = true}) =>
       _method?.invokeMethod('load', {
@@ -177,6 +185,8 @@ class ExoVideoController {
         'subtitleLang': ?subtitleLang,
         'subtitleLabel': ?subtitleLabel,
         'subtitleMime': ?subtitleMime,
+        if (subtitles.isNotEmpty)
+          'subtitles': [for (final s in subtitles) s.toMap()],
         'startPositionMs': start.inMilliseconds,
         'play': play,
       }) ??
@@ -211,6 +221,7 @@ class ExoVideoController {
     _method?.invokeMethod('dispose');
     _eventSub?.cancel();
     _errors.close();
+    _noPlayableAudio.close();
     state.dispose();
     audioTracks.dispose();
     textTracks.dispose();
@@ -532,4 +543,49 @@ class _ExoSeekBarState extends State<ExoSeekBar> {
       ),
     );
   }
+}
+
+/// [url] as a subtitle file the player can read, its format taken from the
+/// file name (the server's subtitle route names the format it serves), or null
+/// for a format it can't.
+ExoSubtitleFile? exoSubtitleFile(String url,
+    {String? language, String? label, bool forced = false}) {
+  final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
+  final ext = path.contains('.') ? path.substring(path.lastIndexOf('.') + 1) : '';
+  final mime = switch (ext) {
+    'srt' => 'application/x-subrip',
+    'vtt' => 'text/vtt',
+    'ass' || 'ssa' => 'text/x-ssa',
+    'ttml' || 'dfxp' => 'application/ttml+xml',
+    _ => null,
+  };
+  if (mime == null) return null;
+  return ExoSubtitleFile(
+      url: url, mime: mime, language: language, label: label, forced: forced);
+}
+
+/// A subtitle file kept apart from the video (a .srt beside it on the
+/// server), offered in the player as one more track.
+class ExoSubtitleFile {
+  const ExoSubtitleFile({
+    required this.url,
+    required this.mime,
+    this.language,
+    this.label,
+    this.forced = false,
+  });
+
+  final String url;
+  final String mime;
+  final String? language;
+  final String? label;
+  final bool forced;
+
+  Map<String, Object> toMap() => {
+        'url': url,
+        'mime': mime,
+        'lang': ?language,
+        'label': ?label,
+        'forced': forced,
+      };
 }

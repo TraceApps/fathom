@@ -31,20 +31,27 @@ extension JellyfinStreamingApi on JellyfinClient {
     required String itemId,
     bool forceTranscode = false,
     int? maxBitrate,
+    bool exoPlayer = false,
+    int? remuxAudioIndex,
   }) async {
     try {
-      final profile = _deviceVideoProfile;
+      final profile = _deviceVideoProfile(exoPlayer);
       final force = forceTranscode;
+      // [remuxAudioIndex]: no direct play, but the video may still be copied;
+      // naming the audio track makes the server check its codec (it skips
+      // that when no audio track is flagged default) and convert only it.
+      final remux = remuxAudioIndex != null && !force;
       final res = await _dio.post(
         '$baseUrl/Items/$itemId/PlaybackInfo',
         queryParameters: {
           'UserId': userId,
           'MaxStreamingBitrate': '${maxBitrate ?? 120000000}',
-          'EnableDirectPlay': force ? 'false' : 'true',
+          'EnableDirectPlay': force || remux ? 'false' : 'true',
           'EnableDirectStream': force ? 'false' : 'true',
           'EnableTranscoding': 'true',
           'AllowVideoStreamCopy': 'true',
           'AllowAudioStreamCopy': 'true',
+          if (remux) 'AudioStreamIndex': '$remuxAudioIndex',
         },
         data: {'DeviceProfile': profile},
         options: _authed(token),
@@ -305,19 +312,63 @@ Future<LiveStreamHandle> _requestLiveStream({
   // decodes in hardware. This is what keeps AV1 (software-only on cheaper TV
   // sticks) from stuttering. Elsewhere (and until the codec probe runs) it's the
   // full profile unchanged.
-  static Map<String, dynamic> get _deviceVideoProfile {
+  static Map<String, dynamic> _deviceVideoProfile(bool exoPlayer) {
     bool android;
     try {
       android = Platform.isAndroid;
     } catch (_) {
       android = false;
     }
-    if (!android || hardwareVideoCodecs.isEmpty) return _videoDeviceProfile;
-    // Always keep h264: it's the transcode target and is hardware-decodable on
-    // essentially every Android device, so it's the safe direct-play floor.
-    final allowed = {...hardwareVideoCodecs, 'h264'};
+    if (!android) return _videoDeviceProfile;
+    return androidVideoProfile(hardwareVideoCodecs,
+        exoAudio: exoPlayer ? playableAudioCodecs : null);
+  }
+
+  /// The file types the Android player (Media3) can open. The desktop list
+  /// also has ASF/WMV, RealMedia, VOB and others it has no reader for.
+  static const _androidContainers = {
+    'mp4', 'm4v', 'mov', '3gp', '3g2', 'f4v', 'mkv', 'webm', 'ts', 'm2ts',
+    'mts', 'mpegts', 'flv', 'mpg', 'mpeg', 'avi',
+  };
+
+  /// The Android video profile for a device whose hardware decoders are
+  /// [hardware] (codec names, plus `<codec>:10bit` where the decoder takes
+  /// 10-bit). [exoAudio] is set for the Media3 player, to the audio it can
+  /// play: unlike libmpv it has no software fallback, so it also gets only
+  /// the file types it can open and no 10-bit video an 8-bit decoder would
+  /// refuse. Empty probes (not run, or failed) leave that part as it is.
+  @visibleForTesting
+  static Map<String, dynamic> androidVideoProfile(Set<String> hardware,
+      {Set<String>? exoAudio}) {
+    final exo = exoAudio != null;
+    final audio = exoAudio ?? const <String>{};
     final profile =
         jsonDecode(jsonEncode(_videoDeviceProfile)) as Map<String, dynamic>;
+    List<String> only(String list, Set<String> keep, String fallback) {
+      final kept = list.split(',').where(keep.contains).toList();
+      return kept.isEmpty ? [fallback] : kept;
+    }
+
+    for (final p in (profile['DirectPlayProfiles'] as List)) {
+      final m = p as Map;
+      if (m['Type'] != 'Video' || !exo) continue;
+      m['Container'] =
+          only(m['Container'] as String, _androidContainers, 'mp4').join(',');
+      if (audio.isNotEmpty) {
+        m['AudioCodec'] = only(m['AudioCodec'] as String, audio, 'aac').join(',');
+      }
+    }
+    if (audio.isNotEmpty) {
+      for (final p in (profile['TranscodingProfiles'] as List)) {
+        final m = p as Map;
+        if (m['Type'] != 'Video') continue;
+        m['AudioCodec'] = only(m['AudioCodec'] as String, audio, 'aac').join(',');
+      }
+    }
+    if (hardware.isEmpty) return profile;
+    // Always keep h264: it's the transcode target and is hardware-decodable on
+    // essentially every Android device, so it's the safe direct-play floor.
+    final allowed = {...hardware.where((c) => !c.contains(':')), 'h264'};
     for (final p in (profile['DirectPlayProfiles'] as List)) {
       final m = p as Map;
       if (m['Type'] != 'Video') continue;
@@ -326,6 +377,30 @@ Future<LiveStreamHandle> _requestLiveStream({
           .where(allowed.contains)
           .toList();
       m['VideoCodec'] = (kept.isEmpty ? ['h264'] : kept).join(',');
+    }
+    // A decoder that is 8-bit only refuses 10-bit (HDR) files outright, so
+    // Jellyfin transcodes those for this device and direct-plays the rest.
+    final eightBitOnly = [
+      if (exo)
+        for (final c in const ['h264', 'hevc', 'vp9', 'av1'])
+          if (allowed.contains(c) && !hardware.contains('$c:10bit')) c,
+    ];
+    if (eightBitOnly.isNotEmpty) {
+      profile['CodecProfiles'] = [
+        for (final c in eightBitOnly)
+          {
+            'Type': 'Video',
+            'Codec': c == 'hevc' ? 'hevc,h265' : c,
+            'Conditions': [
+              {
+                'Condition': 'LessThanEqual',
+                'Property': 'VideoBitDepth',
+                'Value': '8',
+                'IsRequired': false,
+              },
+            ],
+          },
+      ];
     }
     // Transcode to h264 for the TV: universal hardware support, so a transcoded
     // stream is guaranteed to decode in hardware even if hevc isn't available.
@@ -336,7 +411,7 @@ Future<LiveStreamHandle> _requestLiveStream({
     return profile;
   }
 
-static const _castDeviceProfile = {
+  static const _castDeviceProfile = {
     'MaxStreamingBitrate': 120000000,
     'MaxStaticBitrate': 120000000,
     'DirectPlayProfiles': [
