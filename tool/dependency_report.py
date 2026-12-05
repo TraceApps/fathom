@@ -196,7 +196,10 @@ def actions_section():
             tag = json.loads(get(f"https://api.github.com/repos/{repo}/releases/latest"))["tag_name"]
         except Exception:
             continue
-        latest_major = vkey(tag)[0]
+        latest = vkey(tag)
+        if not latest:
+            continue
+        latest_major = latest[0]
         for ref in sorted(refs):
             if latest_major > vkey(ref)[0]:
                 rows.append((repo, ref, tag))
@@ -204,6 +207,15 @@ def actions_section():
 
 
 # --- Server APIs -------------------------------------------------------------
+
+# Top-level paths of server plugins in the route lists (not in the spec).
+PLUGIN_PATHS = {
+    "jellyfin": {
+        "Episode", "IntroSkipper", "Intros", "SkipButtonCss",  # Intro Skipper
+        "Jellyfin.Plugin.OpenSubtitles", "MediaSegmentsApi", "Webhooks",
+        "user_usage_stats",  # Playback Reporting
+    },
+}
 
 SPECS = {
     "jellyfin": "https://api.jellyfin.org/openapi/jellyfin-openapi-stable.json",
@@ -248,14 +260,13 @@ def routes_section(refresh):
         # Some lists leave HEAD routes out (Jellyfin's); follow each list.
         if not any(r.startswith("HEAD ") for r in old):
             new = {r for r in new if not r.startswith("HEAD ")}
-        # Routes under a top-level path the published spec doesn't have at all
-        # came from plugins on the server the list was made from (Jellyfin's
+        # Routes from plugins on the server the list was made from (Jellyfin's
         # Intro Skipper, Playback Reporting...). The spec can't speak for
-        # them, so they stay as they are.
+        # them, so they stay as they are. Named, so a core area the server
+        # drops whole (as 10.9 did /Dlna) still shows as gone.
         def top(route):
             return route.split(" ", 1)[1].split("/")[1]
-        core = {top(r) for r in new}
-        plugin = {r for r in old if top(r) not in core}
+        plugin = {r for r in old if top(r) in PLUGIN_PATHS.get(name, ())}
         old_core = old - plugin
         version = spec.get("info", {}).get("version", "")
         if new != old_core:

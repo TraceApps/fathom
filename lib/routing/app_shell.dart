@@ -634,7 +634,7 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
     // Run the startup update check here too: on mobile the rail button that
     // normally triggers it lives in the drawer, which isn't built until opened,
     // so without this the check (and its notification/banner) would wait for the
-    // user to open the drawer. check() is a no-op if one already ran this launch.
+    // user to open the drawer. Only the first ask in a launch checks.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(updateControllerProvider.notifier).maybeAutoCheck(startup: true);
