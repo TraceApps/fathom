@@ -10,7 +10,7 @@ jobs:
     name: Analyze, i18n & tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: subosito/flutter-action@v2
         with:
@@ -18,7 +18,11 @@ jobs:
           # local (floating `stable` pulled newer lints/deprecations and broke).
           # Keep this in step when the local SDK moves: a stale pin is what let
           # a dependency that needs a newer Dart resolve locally and fail here.
-          flutter-version: 3.47.2
+          # Not 3.50 yet: built with it, the Linux app crashes at startup when
+          # no keyring service runs (flutter_secure_storage_linux's
+          # LibsecretError escapes instead of reaching our fallback). Tested
+          # 2026-12-05 with 3.50.2; the weekly dependency report tracks it.
+          flutter-version: 3.47.9
           cache: true
 
       - name: Install libmpv
@@ -57,11 +61,11 @@ jobs:
       matrix:
         jellyfin: ['10.8.13', '10.10.7', 'latest']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.47.2
+          flutter-version: 3.47.9
           cache: true
 
       - name: Install dependencies
