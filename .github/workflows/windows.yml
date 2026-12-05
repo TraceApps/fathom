@@ -28,7 +28,7 @@ jobs:
       # a short, non-AppData path makes symlink resolution succeed.
       PUB_CACHE: C:\tmp\pubcache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Caching is OFF on purpose: the pub cache also holds cargokit's compiled
       # smtc_windows.dll, and a restored cache makes cargokit skip rebuilding it,
@@ -38,7 +38,7 @@ jobs:
       # resolve succeeds.
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.47.2
+          flutter-version: 3.47.9
           cache: false
 
       # cargokit compiles smtc_windows' Rust crate into a DLL during the build,
@@ -219,7 +219,7 @@ jobs:
           Get-Item "$out\libmpv-2.dll" | Format-Table Name, Length
 
       - name: Upload Windows build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Fathom-windows-x64
           path: build/windows/x64/runner/Release/
@@ -257,7 +257,7 @@ jobs:
 
       - name: Attach to release
         if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             Fathom-windows-x64.zip
@@ -270,7 +270,7 @@ jobs:
       # "always latest dev" download URL.
       - name: Update dev-latest alias
         if: github.ref_type == 'tag' && contains(github.ref_name, '-dev')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: dev-latest
           name: Dev Build (latest)

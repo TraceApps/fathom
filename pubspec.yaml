@@ -47,18 +47,23 @@ dependencies:
   go_router: ^18.0.1
   uuid: ^4.5.3
   path_provider: ^2.1.6
-  file_picker: ^12.3.0
+  file_picker: ^13.4.1
   share_plus: ^13.3.0
+  # Discontinued upstream (no named replacement); still works. Moving off it
+  # changes the colors picked from artwork, so it needs its own look pass.
   palette_generator: ^0.3.3+7
   flutter_colorpicker: ^1.1.0
   flutter_svg: ^2.0.10+1
+  # Held at 0.5.x: 0.6 rewrites it on a new native core (the 0.5 API only as a
+  # deprecated bridge) and adds a 6.6 MB native library to the Android APK,
+  # which never uses it; 0.7 needs Flutter 3.50. Tested 2026-12-05.
   window_manager: ^0.5.2
   youtube_explode_dart: ^3.1.0
   crypto: ^3.0.6
   url_launcher: ^6.3.2
   package_info_plus: ^10.2.1
-  flutter_local_notifications: ^22.3.0
-  dbus: ^0.7.15
+  flutter_local_notifications: ^23.0.4
+  dbus: ^0.8.1
   # Per-app screen brightness for the player's left-side swipe gesture (mobile).
   screen_brightness: ^2.1.3
   # Background audio + lock-screen/notification media controls (music, mobile).
@@ -73,7 +78,7 @@ dependencies:
   # there as on desktop. arthenica/ffmpeg-kit is archived and pub.dev marks
   # ffmpeg_kit_flutter discontinued — this is the actively maintained
   # successor (github.com/sk3llo/ffmpeg_kit_flutter).
-  ffmpeg_kit_flutter_new_audio: ^2.5.2
+  ffmpeg_kit_flutter_new_audio: ^3.0.0
   smtc_windows: ^1.1.0
   # smtc_windows 1.1.0's generated bindings are codegen'd with flutter_rust_bridge
   # 2.11.1, but it only requires ^2.11.1 so pub picks 2.12.0, whose runtime

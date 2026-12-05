@@ -16,12 +16,12 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 // Some plugins (e.g. file_picker) still compile against an older Android API,
-// which newer plugins reject. Force every Android subproject to compileSdk 36.
+// which newer plugins reject. Force every Android subproject to compileSdk 37.
 // Registered before evaluationDependsOn below, which would otherwise evaluate
 // :app before this afterEvaluate could attach.
 subprojects {
     afterEvaluate {
-        extensions.findByName("android")?.withGroovyBuilder { "compileSdkVersion"(36) }
+        extensions.findByName("android")?.withGroovyBuilder { "compileSdkVersion"(37) }
     }
 }
 

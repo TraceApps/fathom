@@ -4,11 +4,11 @@ Fathom is built with [Flutter](https://flutter.dev). Contributions, bug reports,
 
 ## Build from source
 
-You need **Flutter 3.47** (Dart 3.13); CI builds with 3.47.2, and older versions don't build Fathom. Then, per platform:
+You need **Flutter 3.47** (Dart 3.13); CI builds with 3.47.9. Older versions don't build Fathom, and 3.50 isn't supported yet: on Linux, a build made with it closes at startup when no keyring service is running. Then, per platform:
 
 - **Linux**: clang, cmake, ninja, pkg-config and the development packages `libgtk-3-dev libsecret-1-dev libjson-glib-dev libjsoncpp-dev liblzma-dev libmpv-dev` (Debian and Ubuntu names). On Nix, `nix develop` gives you the right Flutter and Dart, and libmpv for the tests.
 - **Windows**: Visual Studio with the C++ workload, and a [Rust toolchain](https://rustup.rs) (the media-controls plugin compiles a small Rust library).
-- **Android**: the Android SDK and a JDK, 17 or newer.
+- **Android**: the Android SDK with platform 37 (`sdkmanager "platforms;android-37.0"`), and a JDK, 17 or newer.
 
 ```bash
 flutter pub get
@@ -30,6 +30,8 @@ flutter test --tags live --run-skipped    # hits real YouTube / network endpoint
 ```
 
 The tests need libmpv installed (`libmpv-dev` on Linux). The real-server tests run against a throwaway Jellyfin in Docker: start one with `set -a; eval "$(tool/server_test_setup.sh)"; set +a` (so the test sees its address and sign-in), run `flutter test test/server/jellyfin_flows_test.dart`, and stop it with `tool/server_test_setup.sh stop`. Without the server they are skipped.
+
+Every Monday a workflow checks what Fathom is behind on (Flutter, packages, Android libraries and build tools, GitHub Actions, and whether every Jellyfin and \*arr route Fathom calls is still in those servers' published APIs) and keeps the Dependency report issue up to date. Run the same check locally with `python3 tool/dependency_report.py`. Versions held on purpose are listed there with the reason.
 
 ## Learn the codebase
 
