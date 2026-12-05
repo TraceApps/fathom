@@ -11,13 +11,18 @@ import android.content.pm.PackageManager
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
+import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioCapabilities
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -159,6 +164,9 @@ class MainActivity : AudioServiceActivity() {
                 "hardwareVideoCodecs" -> {
                     result.success(hardwareVideoCodecs())
                 }
+                "playableAudioCodecs" -> {
+                    result.success(playableAudioCodecs())
+                }
                 // In-app update: hand the downloaded APK to the system installer.
                 // Done here rather than through a plugin because this handler is
                 // re-registered with every new activity; the engine is cached by
@@ -186,7 +194,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     // The Jellyfin (ffmpeg) codec names for which this device has a HARDWARE
-    // video decoder. The Dart side uses this to advertise only these codecs as
+    // video decoder, plus "<codec>:10bit" where that decoder takes 10-bit. The Dart side uses this to advertise only these codecs as
     // direct-play, so anything without hardware support (notably AV1 on cheaper
     // TV sticks) transcodes to h264 server-side instead of grinding through a
     // software decoder and stuttering.
@@ -200,6 +208,27 @@ class MainActivity : AudioServiceActivity() {
             "video/av01" to "av1",
             "video/mpeg2" to "mpeg2video",
             "video/mp4v-es" to "mpeg4",
+        )
+        // The 10-bit profiles per codec (MediaCodecInfo.CodecProfileLevel).
+        val tenBitProfiles = mapOf(
+            // 10-bit h264 (Hi10P, common in anime encodes) has hardware
+            // support almost nowhere.
+            "h264" to setOf(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh10),
+            "hevc" to setOf(
+                MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10,
+                MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10,
+                MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus,
+            ),
+            "vp9" to setOf(
+                MediaCodecInfo.CodecProfileLevel.VP9Profile2,
+                MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR,
+                MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR10Plus,
+            ),
+            "av1" to setOf(
+                MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10,
+                MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10,
+                MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10Plus,
+            ),
         )
         val supported = mutableSetOf<String>()
         try {
@@ -216,12 +245,70 @@ class MainActivity : AudioServiceActivity() {
                 }
                 if (!isHardware) continue
                 for (type in info.supportedTypes) {
-                    mimeToCodec[type.lowercase()]?.let { supported.add(it) }
+                    val codec = mimeToCodec[type.lowercase()] ?: continue
+                    supported.add(codec)
+                    // A hardware decoder may still be 8-bit only;
+                    // ExoPlayer then refuses a 10-bit (HDR) file outright. Say
+                    // which ones take 10-bit, so the rest get those transcoded.
+                    val tenBit = tenBitProfiles[codec] ?: continue
+                    val levels = try {
+                        info.getCapabilitiesForType(type).profileLevels
+                    } catch (_: Exception) {
+                        null
+                    } ?: continue
+                    if (levels.any { it.profile in tenBit }) supported.add("$codec:10bit")
                 }
             }
         } catch (_: Exception) {
         }
         return supported.toList()
+    }
+
+    // The Jellyfin (ffmpeg) audio codec names the TV player can play: those
+    // with a decoder on the device (software counts: audio is light), PCM,
+    // which the player handles itself, and the ones the TV or receiver takes
+    // as they are (passthrough). The rest (DTS on most sticks without a
+    // receiver) would play as silence, so the server converts them instead.
+    @OptIn(UnstableApi::class)
+    private fun playableAudioCodecs(): List<String> {
+        val mimeToCodecs = mapOf(
+            "audio/mp4a-latm" to listOf("aac"),
+            "audio/mpeg" to listOf("mp3"),
+            "audio/mpeg-l2" to listOf("mp2"),
+            "audio/opus" to listOf("opus"),
+            "audio/vorbis" to listOf("vorbis"),
+            "audio/flac" to listOf("flac"),
+            "audio/alac" to listOf("alac"),
+            "audio/ac3" to listOf("ac3"),
+            "audio/eac3" to listOf("eac3"),
+            "audio/eac3-joc" to listOf("eac3"),
+            "audio/vnd.dts" to listOf("dts", "dca"),
+            "audio/vnd.dts.hd" to listOf("dts", "dca"),
+            "audio/true-hd" to listOf("truehd"),
+            "audio/3gpp" to listOf("amr_nb"),
+            "audio/amr-wb" to listOf("amr_wb"),
+        )
+        val playable = mutableSetOf("pcm", "pcm_s16le", "pcm_s24le")
+        try {
+            for (info in MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos) {
+                if (info.isEncoder) continue
+                for (type in info.supportedTypes) {
+                    mimeToCodecs[type.lowercase()]?.let { playable.addAll(it) }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        try {
+            val caps = AudioCapabilities.getCapabilities(this)
+            if (caps.supportsEncoding(C.ENCODING_AC3)) playable.add("ac3")
+            if (caps.supportsEncoding(C.ENCODING_E_AC3) ||
+                caps.supportsEncoding(C.ENCODING_E_AC3_JOC)) playable.add("eac3")
+            if (caps.supportsEncoding(C.ENCODING_DTS) ||
+                caps.supportsEncoding(C.ENCODING_DTS_HD)) playable.addAll(listOf("dts", "dca"))
+            if (caps.supportsEncoding(C.ENCODING_DOLBY_TRUEHD)) playable.add("truehd")
+        } catch (_: Exception) {
+        }
+        return playable.toList()
     }
 
     private fun enterPip() {

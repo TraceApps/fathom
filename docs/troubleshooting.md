@@ -81,6 +81,8 @@ After you are on a current build, in-app updates check the download's size and a
 
 Fathom direct-plays the file (with mpv, or with ExoPlayer on Android TV) and only falls back to a server transcode on failure. Open the settings gear in the player and choose **[Playback Info](features.md#playback-info)** to see the play method, the codecs, and whether hardware decoding engaged. If direct play fails, the fallback transcode usually recovers it.
 
+With ExoPlayer (the video player on Android TV, and on phones when picked under **Settings → Player**), Fathom asks the server to convert what the device can't play itself: 10-bit (HDR) video when its decoder only takes 8-bit, audio it has no decoder or passthrough for (DTS on most streaming sticks without a receiver), and file types such as WMV. So a server transcode there is often expected, not a fault. When only the audio is the problem, the video is copied as it is and only the audio converted, which costs the server little; 10-bit video is converted in full.
+
 ### I want to see what is actually happening
 
 The [Playback Info](features.md#playback-info) overlay is the fastest way: it reports the real decode path (hardware vs software), dropped frames, resolution, and codecs, live from mpv.
