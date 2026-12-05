@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:fathom/api/arr_client.dart' show ArrException;
 import 'package:fathom/api/download_clients.dart';
 import 'package:fathom/l10n/generated/app_localizations.dart';
 import 'package:fathom/models/download_client.dart';
@@ -71,6 +72,9 @@ class _Qbit implements HttpClientAdapter {
   /// A proxy sets a cookie of its own with the sign-in's.
   bool proxyCookie = false;
 
+  /// "stop" and "start" fail with a server error.
+  bool failing = false;
+
   /// The session runs out after this many answers (null: never), until the
   /// next sign-in.
   int? expireAfter;
@@ -122,6 +126,10 @@ class _Qbit implements HttpClientAdapter {
       ('GET', 'app/version') => _text('v5.3.0'),
       ('GET', 'sync/maindata') => _json(maindata),
       ('GET', 'torrents/categories') => _json(_fixture('qbit_categories')),
+      ('POST', 'torrents/stop' || 'torrents/start') when failing => _text(
+        'Internal Server Error',
+        500,
+      ),
       ('POST', 'torrents/stop' || 'torrents/start') when legacy => _text(
         'Not Found',
         404,
@@ -540,6 +548,16 @@ void main() {
       await o.resumeAll();
       expect(old.sent('torrents/pause').single.body, {'hashes': item.id});
       expect(old.sent('torrents/resume').single.body, {'hashes': 'all'});
+    });
+
+    test('only a missing "stop" falls back to 4.x "pause"', () async {
+      // Decided by the status, not by the error's wording, which is translated.
+      final s = _Qbit()..failing = true;
+      final c = _qbit(s);
+      final item = (await c.load()).items.first;
+      await expectLater(c.pause(item), throwsA(isA<ArrException>()));
+      expect(s.sent('torrents/stop'), hasLength(1));
+      expect(s.sent('torrents/pause'), isEmpty);
     });
 
     test('remove, with or without the files', () async {

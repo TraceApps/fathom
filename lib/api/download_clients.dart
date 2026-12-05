@@ -277,7 +277,9 @@ class QbitClient extends DownloadClient {
     try {
       await _send('POST', 'torrents/$now', form: {'hashes': hashes});
     } on ArrException catch (e) {
-      if (!e.message.contains('(404)')) rethrow;
+      // By status, not by the message, which is translated.
+      final c = e.cause;
+      if (c is! DioException || c.response?.statusCode != 404) rethrow;
       await _send('POST', 'torrents/$before', form: {'hashes': hashes});
     }
   }
