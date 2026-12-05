@@ -1077,11 +1077,11 @@
 <h1 id="contributing">Contributing<a class="headerlink" href="#contributing" title="Permanent link">&para;</a></h1>
 <p>Fathom is built with <a href="https://flutter.dev">Flutter</a>. Contributions, bug reports, and translations are all welcome.</p>
 <h2 id="build-from-source">Build from source<a class="headerlink" href="#build-from-source" title="Permanent link">&para;</a></h2>
-<p>You need <strong>Flutter 3.47</strong> (Dart 3.13); CI builds with 3.47.2, and older versions don't build Fathom. Then, per platform:</p>
+<p>You need <strong>Flutter 3.47</strong> (Dart 3.13); CI builds with 3.47.9. Older versions don't build Fathom, and 3.50 isn't supported yet: on Linux, a build made with it closes at startup when no keyring service is running. Then, per platform:</p>
 <ul>
 <li><strong>Linux</strong>: clang, cmake, ninja, pkg-config and the development packages <code>libgtk-3-dev libsecret-1-dev libjson-glib-dev libjsoncpp-dev liblzma-dev libmpv-dev</code> (Debian and Ubuntu names). On Nix, <code>nix develop</code> gives you the right Flutter and Dart, and libmpv for the tests.</li>
 <li><strong>Windows</strong>: Visual Studio with the C++ workload, and a <a href="https://rustup.rs">Rust toolchain</a> (the media-controls plugin compiles a small Rust library).</li>
-<li><strong>Android</strong>: the Android SDK and a JDK, 17 or newer.</li>
+<li><strong>Android</strong>: the Android SDK with platform 37 (<code>sdkmanager "platforms;android-37.0"</code>), and a JDK, 17 or newer.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>flutter<span class="w"> </span>pub<span class="w"> </span>get
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>flutter<span class="w"> </span>build<span class="w"> </span>linux<span class="w"> </span>--release<span class="w">      </span><span class="c1"># or: flutter build windows --release</span>
@@ -1095,6 +1095,7 @@
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>flutter<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--tags<span class="w"> </span>live<span class="w"> </span>--run-skipped<span class="w">    </span><span class="c1"># hits real YouTube / network endpoints</span>
 </code></pre></div>
 <p>The tests need libmpv installed (<code>libmpv-dev</code> on Linux). The real-server tests run against a throwaway Jellyfin in Docker: start one with <code>set -a; eval "$(tool/server_test_setup.sh)"; set +a</code> (so the test sees its address and sign-in), run <code>flutter test test/server/jellyfin_flows_test.dart</code>, and stop it with <code>tool/server_test_setup.sh stop</code>. Without the server they are skipped.</p>
+<p>Every Monday a workflow checks what Fathom is behind on (Flutter, packages, Android libraries and build tools, GitHub Actions, and whether every Jellyfin and *arr route Fathom calls is still in those servers' published APIs) and keeps the Dependency report issue up to date. Run the same check locally with <code>python3 tool/dependency_report.py</code>. Versions held on purpose are listed there with the reason.</p>
 <h2 id="learn-the-codebase">Learn the codebase<a class="headerlink" href="#learn-the-codebase" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong><a href="https://github.com/TraceApps/fathom/blob/main/ARCHITECTURE.md">ARCHITECTURE.md</a></strong> is a tour of the code and the design decisions worth knowing before touching things.</li>
@@ -1187,7 +1188,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 22:44:39 UTC">December 4, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 07:48:35 UTC">December 5, 2026</span>
   </span>
 
     
