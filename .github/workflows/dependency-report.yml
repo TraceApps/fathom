@@ -1,0 +1,110 @@
+name: Dependency report
+
+# Once a week, check everything Fathom is built with or talks to (Flutter,
+# Dart packages, Android libraries and build tools, GitHub Actions, and the
+# Jellyfin and *arr APIs) and keep one "Dependency report" issue up to date.
+# A comment is added only when something new shows up, so each new item
+# notifies once. Nothing is changed: each move is made and proven by hand.
+# Windows libmpv and ffmpeg have their own update workflows.
+on:
+  schedule:
+    - cron: '41 6 * * 1' # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+
+      # The same Flutter CI builds with, read from ci.yml so there is one pin.
+      - name: Read the Flutter pin
+        id: pin
+        run: echo "flutter=$(grep -m1 -oP 'flutter-version:\s*\K[\w.]+' .github/workflows/ci.yml)" >> "$GITHUB_OUTPUT"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.pin.outputs.flutter }}
+          cache: true
+
+      - name: Install libmpv
+        run: sudo apt-get update && sudo apt-get install -y libmpv-dev
+
+      - run: flutter pub get
+
+      - name: Build the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tool/dependency_report.py --refresh-routes --out report.md
+
+      # The route lists were just rewritten from today's published specs; the
+      # route tests say whether every call Fathom makes still exists.
+      - name: Check Fathom's calls against today's APIs
+        run: |
+          set +e
+          flutter test test/jellyfin_routes_test.dart test/arr_routes_test.dart > routes.log 2>&1
+          status=$?
+          {
+            echo
+            echo "## Fathom's calls against today's APIs"
+            echo
+            if [ "$status" -eq 0 ]; then
+              echo "Every route Fathom calls is still in the published specs."
+            else
+              echo "**Some calls are gone from the published specs:**"
+              echo
+              echo '```'
+              grep -F "[E]" routes.log | sed 's/^.*\.dart: //; s/ \[E\]$//' | sort -u
+              sed -n '/Actual: \[/,/^ *\]/p' routes.log | grep -F "lib/" | head -40
+              echo '```'
+            fi
+          } > routes.md
+          # Add the result above the keys comment, and a key when calls are gone.
+          python3 -I - <<'EOF'
+          import json, re
+          body = open("report.md").read()
+          extra = open("routes.md").read()
+          m = re.search(r"<!-- keys: (.*) -->\n$", body)
+          keys = json.loads(m.group(1))
+          if "Some calls are gone" in extra:
+              keys = sorted(set(keys) | {"routes:failing"})
+          open("report.md", "w").write(
+              body[:m.start()] + extra + f"\n<!-- keys: {json.dumps(keys)} -->\n")
+          EOF
+
+      - name: Update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title="Dependency report"
+          gh label create dependencies --color 0366d6 \
+            --description "Libraries, SDKs and services Fathom depends on" 2>/dev/null || true
+          num=$(gh issue list --state open --label dependencies --search "in:title \"$title\"" \
+            --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ -z "$num" ]; then
+            gh issue create --title "$title" --label dependencies --body-file report.md
+            exit 0
+          fi
+          gh issue view "$num" --json body --jq .body > previous.md
+          gh issue edit "$num" --body-file report.md
+          # Tell the watcher about items that weren't in last week's report.
+          python3 -I - <<'EOF' > new.md
+          import json, re
+          def keys(path):
+              m = re.search(r"<!-- keys: (.*) -->", open(path).read())
+              return set(json.loads(m.group(1))) if m else set()
+          fresh = sorted(keys("report.md") - keys("previous.md"))
+          if fresh:
+              print("New since the last report:\n")
+              print("\n".join(f"- `{k}`" for k in fresh))
+          EOF
+          if [ -s new.md ]; then
+            gh issue comment "$num" --body-file new.md
+          fi
