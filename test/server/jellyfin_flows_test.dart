@@ -308,6 +308,8 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 250));
           got = await entries();
         }
+        // Shown is not yet written (12.4): the app holds a second too.
+        await Future<void>.delayed(const Duration(seconds: 1));
         return got;
       }
 

@@ -44,6 +44,9 @@ class PlaylistDetailScreen extends ConsumerWidget {
   /// Playlists whose list is being replaced right now.
   static final Set<String> _settling = {};
 
+  /// How long Jellyfin may still be writing a list it already shows.
+  static const _writeSettle = Duration(seconds: 1);
+
   /// Sends the playlist as [order], for a list with repeats in it, and waits
   /// until the server lists it so.
   ///
@@ -79,7 +82,13 @@ class PlaylistDetailScreen extends ConsumerWidget {
         } catch (_) {
           break;
         }
-        if (listEquals([for (final e in now) e.id], want)) break;
+        if (listEquals([for (final e in now) e.id], want)) {
+          // Listed is not yet written: a change sent straight after this
+          // one can still be lost, or leave a third copy (12.4, checked
+          // 2026-12-05). Nothing readable says when it's done; hold a beat.
+          await Future<void>.delayed(_writeSettle);
+          break;
+        }
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
     } finally {
