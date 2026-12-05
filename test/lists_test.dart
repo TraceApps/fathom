@@ -503,6 +503,21 @@ void main() {
               ..httpClientAdapter = _Scripted((o) {
                 calls.add('${o.method} ${o.uri.path}');
                 if (o.method == 'POST') sent = o.data;
+                if (o.method == 'GET') {
+                  // The server's list: as shown, then as sent.
+                  final ids = sent == null
+                      ? ['va', 'vb', 'va']
+                      : ((sent as Map)['Ids'] as List).cast<String>();
+                  return (
+                    200,
+                    jsonEncode({
+                      'Items': [
+                        for (final i in ids)
+                          {'Id': i, 'Name': i, 'Type': 'Movie', 'PlaylistItemId': i}
+                      ]
+                    })
+                  );
+                }
                 return (204, '');
               }),
           )),
@@ -525,7 +540,8 @@ void main() {
       await tester.tap(find.byIcon(Icons.remove_circle_outline_rounded).last);
       await tester.pump();
       await tester.pump(const Duration(seconds: 5));
-      expect(calls.first, 'POST /Playlists/pl1');
+      // The list as the server has it now, then the change.
+      expect(calls.take(2), ['GET /Playlists/pl1/Items', 'POST /Playlists/pl1']);
       expect(calls.where((c) => c.startsWith('POST')), hasLength(1));
       expect(sent, {
         'Ids': ['va', 'vb']

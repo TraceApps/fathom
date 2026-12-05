@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -38,23 +39,39 @@ class UpdateController extends AsyncNotifier<UpdateStatus?> {
     return null;
   }
 
+  /// Counts checks, so one started later (the channel changed while the
+  /// launch check ran) wins over one that finishes later.
+  int _generation = 0;
+
+  /// Where releases come from; tests swap it.
+  @visibleForTesting
+  static Future<GithubRelease?> Function({required bool includePrereleases})
+      fetchRelease = fetchLatestRelease;
+
+  /// The launch check runs once per process, not each time something that
+  /// asks for it is built (the mobile drawer rebuilds its button each open).
+  bool _launchChecked = false;
+
   Future<void> check({bool force = false}) async {
     final prefs = ref.read(preferencesProvider).asData?.value;
     if (prefs == null) return; // prefs not loaded yet; retry next trigger
     if (state.isLoading && !force) return; // a check is already in flight
 
+    final generation = ++_generation;
     state = const AsyncLoading<UpdateStatus?>();
-    state = await AsyncValue.guard(() async {
+    final result = await AsyncValue.guard(() async {
       final info = await PackageInfo.fromPlatform();
       final current = info.version.isNotEmpty ? info.version : '0.9.0';
-      final latest = await fetchLatestRelease(
+      final latest = await fetchRelease(
           includePrereleases: prefs.updateChannel == 'beta');
       final status = UpdateStatus(currentVersion: current, latest: latest);
+      if (generation != _generation) return status; // superseded
       await ref.read(preferencesProvider.notifier).edit(
           (x) => x.copyWith(updateLastCheck: DateTime.now().millisecondsSinceEpoch));
       await _notifyOnce(prefs, status);
       return status;
     });
+    if (generation == _generation && ref.mounted) state = result;
   }
 
   /// The automatic check, honoring the master toggle and the frequency setting.
@@ -78,7 +95,10 @@ class UpdateController extends AsyncNotifier<UpdateStatus?> {
     if (!ref.mounted || !prefs.updateCheckOnStartup) return; // master off
     switch (prefs.updateCheckFrequency) {
       case 'launch':
-        if (startup) await check();
+        if (startup && !_launchChecked) {
+          _launchChecked = true;
+          await check();
+        }
       case 'weekly':
       case 'daily':
         final intervalMs = (prefs.updateCheckFrequency == 'weekly'

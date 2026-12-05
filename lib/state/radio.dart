@@ -162,7 +162,9 @@ class RadioController extends AsyncNotifier<List<RadioStation>> {
   // or unreachable from a given network (this is why search worked on desktop
   // but not mobile). `all.api` is the DNS round-robin the project recommends;
   // the named hosts are fallbacks if that entry is having a bad day (nl1 and
-  // at1 were retired; the project's /json/servers list is the source).
+  // at1 were retired). As of 2026-12-05 all three resolve to one machine and
+  // /json/servers lists only de1, so they guard against a bad DNS entry, not
+  // a host being down; add hosts here as the project brings new ones up.
   static const _mirrors = [
     'https://all.api.radio-browser.info',
     'https://de1.api.radio-browser.info',

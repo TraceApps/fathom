@@ -107,8 +107,15 @@ Future<void> pushAppNotification(
         routeExtra: routeExtra,
       ));
   if (osNotify) {
-    await AppNotifications.show(title, body);
-    return;
+    final mobile = Platform.isAndroid || Platform.isIOS;
+    // On a computer the System Notifications switch still decides; with it
+    // off, this falls back to the in-app snackbar below like any event.
+    if (mobile ||
+        (ref.read(preferencesProvider).asData?.value.desktopNotifications ??
+            true)) {
+      await AppNotifications.show(title, body);
+      return;
+    }
   }
   // Opt-in per event: post a real system notification on mobile too (updates
   // use this), so it stays in the tray and is visible outside the app, rather

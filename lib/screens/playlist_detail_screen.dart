@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,27 +41,67 @@ class PlaylistDetailScreen extends ConsumerWidget {
     return ids.length < items.length;
   }
 
+  /// Where the entry at [index] of [seen] is in [now]: the same copy of the
+  /// same title, counted from the top. Only when [now] is [seen] with
+  /// entries taken out; after a move or an addition the copies can't be
+  /// told apart, so null, as when that copy is gone.
+  @visibleForTesting
+  static int? sameEntry(List<BaseItemDto> seen, List<BaseItemDto> now, int index) {
+    var j = 0;
+    for (final e in seen) {
+      if (j < now.length && now[j].id == e.id) j++;
+    }
+    if (j < now.length) return null; // not seen minus some entries
+    final id = seen[index].id;
+    var copy = 0;
+    for (var i = 0; i <= index; i++) {
+      if (seen[i].id == id) copy++;
+    }
+    for (var i = 0; i < now.length; i++) {
+      if (now[i].id == id && --copy == 0) return i;
+    }
+    return null;
+  }
+
   /// Playlists whose list is being replaced right now.
   static final Set<String> _settling = {};
 
   /// How long Jellyfin may still be writing a list it already shows.
   static const _writeSettle = Duration(seconds: 1);
 
-  /// Sends the playlist as [order], for a list with repeats in it, and waits
-  /// until the server lists it so.
+  /// Sends the playlist as [edit] makes it from the list the tap was made on
+  /// ([seen]), for a list with repeats in it, and waits until the server
+  /// lists it so. Returns false when nothing was sent.
   ///
   /// Jellyfin answers before it has written the list (checked on 12.4: two
   /// updates a moment apart came out wrong 7 times in 20, one even with a
   /// third copy). So a change waits to be seen, and a tap meanwhile (Remove
   /// on the other copy, a second move) waits its turn instead of racing it.
-  Future<void> _setOrder(WidgetRef ref, Session session,
-      List<BaseItemDto> order) async {
+  /// A tap can be made on the list from before the change ahead of it (it
+  /// waited, or the screen hadn't fetched again yet), so [edit] gets the
+  /// server's list as it is now, and can say null when the tap no longer has
+  /// a clear meaning there.
+  Future<bool> _setOrder(WidgetRef ref, Session session,
+      List<BaseItemDto> seen,
+      List<BaseItemDto>? Function(List<BaseItemDto> list, bool stale) edit) async {
     while (_settling.contains(playlist.id)) {
       await Future<void>.delayed(const Duration(milliseconds: 150));
     }
     _settling.add(playlist.id);
     try {
       final client = ref.read(jellyfinClientProvider);
+      // Read even when nothing was waited for: the screen goes on showing
+      // the list from before the last change until it has fetched again.
+      final list = await client.getPlaylistItems(
+        baseUrl: session.baseUrl,
+        userId: session.userId,
+        token: session.accessToken,
+        playlistId: playlist.id,
+      );
+      final stale = !listEquals(
+          [for (final e in list) e.id], [for (final e in seen) e.id]);
+      final order = edit(list, stale);
+      if (order == null) return false;
       final want = [for (final i in order) i.id];
       await client.setPlaylistItems(
         baseUrl: session.baseUrl,
@@ -91,6 +131,7 @@ class PlaylistDetailScreen extends ConsumerWidget {
         }
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
+      return true;
     } finally {
       _settling.remove(playlist.id);
     }
@@ -106,7 +147,14 @@ class PlaylistDetailScreen extends ConsumerWidget {
     try {
       if (_hasRepeats(items)) {
         // Removing by entry id would take every copy of it.
-        await _setOrder(ref, session, [...items]..removeAt(index));
+        final sent = await _setOrder(ref, session, items, (list, stale) {
+          final at = stale ? sameEntry(items, list, index) : index;
+          return at == null ? null : ([...list]..removeAt(at));
+        });
+        if (!sent) {
+          ref.invalidate(playlistItemsProvider(playlist.id));
+          return;
+        }
       } else {
         await ref.read(jellyfinClientProvider).removeFromPlaylist(
               baseUrl: session.baseUrl,
@@ -210,9 +258,14 @@ class PlaylistDetailScreen extends ConsumerWidget {
     try {
       if (_hasRepeats(items)) {
         // Moving by entry id would move the first copy, whichever was meant.
-        final order = [...items];
-        order.insert(newIndex, order.removeAt(oldIndex));
-        await _setOrder(ref, session, order);
+        final to = newIndex;
+        // A move made on an older list has no clear place in the new one;
+        // the list is shown again as it is.
+        await _setOrder(ref, session, items, (list, stale) {
+          if (stale) return null;
+          final order = [...list];
+          return order..insert(to, order.removeAt(oldIndex));
+        });
       } else {
         await ref.read(jellyfinClientProvider).movePlaylistItem(
               baseUrl: session.baseUrl,
