@@ -39,6 +39,14 @@ class YtDropoutWatch {
     return true;
   }
 
+  /// Whether an mpv log line says a stream broke: the audio decoder failed,
+  /// or a stream could no longer be read (not a reconnect, which mends
+  /// itself). A restart of the audio output can't help with these (checked
+  /// with mpv 0.41: the audio stays gone); only fresh links do.
+  static bool audioBroke(String prefix, String text) =>
+      (prefix == 'ad' && text.contains('Error decoding audio')) ||
+      (prefix == 'lavf' && text.contains('error reading packet'));
+
   /// Whether mpv's "completed" at [position] stopped short of the real end
   /// [duration], so it was a dropout rather than the video finishing.
   static bool endedEarly(Duration position, Duration duration) =>
@@ -94,6 +102,12 @@ class YtStallWatch {
   /// How long the picture may play on without audio.
   static const silentAfter = Duration(seconds: 6);
 
+  /// The same, once mpv has said the audio broke: one more look, so a hiccup
+  /// that mends itself still isn't taken for a break.
+  /// Under the 3 s between looks, as a late tick can make them a little
+  /// closer.
+  static const silentAfterBreak = Duration(milliseconds: 2500);
+
   /// How long a playing video may stand still while mpv isn't seeking or
   /// waiting for its cache. mpv can't tell a hung audio connection from one
   /// too slow to play (neither shows in its cache state), and a picture stuck
@@ -116,13 +130,14 @@ class YtStallWatch {
 
   /// [position] and [duration] are the video's, [audioPts] mpv's audio clock
   /// (null while no audio plays). [loading] is true while mpv seeks or waits
-  /// for its cache.
+  /// for its cache. [audioBroke]: mpv said lately that the audio broke.
   YtStall? sample({
     required Duration position,
     required Duration duration,
     required double? audioPts,
     required bool playing,
     required bool loading,
+    bool audioBroke = false,
     DateTime? now,
   }) {
     final at = now ?? DateTime.now();
@@ -159,7 +174,8 @@ class YtStallWatch {
       _stillSince = null;
     }
     final silent = _silentSince;
-    if (silent != null && at.difference(silent) >= silentAfter) {
+    if (silent != null &&
+        at.difference(silent) >= (audioBroke ? silentAfterBreak : silentAfter)) {
       return YtStall.silent;
     }
     final still = _stillSince;

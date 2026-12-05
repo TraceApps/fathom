@@ -13,6 +13,7 @@ void main() {
   List<YtStall?> run(YtStallWatch w, List<(double, double?)> samples,
       {bool playing = true,
       bool loading = false,
+      bool audioBroke = false,
       Duration duration = dur}) {
     var i = 0;
     return [
@@ -23,6 +24,7 @@ void main() {
           audioPts: a,
           playing: playing,
           loading: loading,
+          audioBroke: audioBroke,
           now: t0.add(Duration(seconds: 3 * i++)),
         ),
     ];
@@ -109,5 +111,21 @@ void main() {
     expect(run(w, [(60, null), (63, null), (66, null), (69, null)])
         .whereType<YtStall>(), isEmpty,
         reason: 'the new stream has not played audio yet');
+  });
+
+  test('once mpv said the audio broke, silence is called one look sooner', () {
+    // The same silence as above: 6 s to be sure on its own, 3 s when mpv's log
+    // already said the audio broke (a decoder error after a skip).
+    const samples = [(54.0, 54.0), (57.0, 57.0), (60.0, null), (63.0, null), (66.0, null)];
+    expect(run(YtStallWatch(), samples).indexOf(YtStall.silent), 4);
+    expect(run(YtStallWatch(), samples, audioBroke: true).indexOf(YtStall.silent),
+        3);
+  });
+
+  test('a break that mends itself is still left alone', () {
+    final r = run(YtStallWatch(), [
+      (54, 54), (57, 57), (60, null), (63, 62.9), (66, 65.9), (69, 68.9),
+    ], audioBroke: true);
+    expect(r.whereType<YtStall>(), isEmpty);
   });
 }

@@ -145,4 +145,19 @@ void main() {
     expect(w.takeTry(const Duration(seconds: 10)), isTrue);
     expect(w.tries, 1);
   });
+
+  test('the audio breaking is told from mpv\'s log', () {
+    // As logged on a phone (2026-12-05, sound gone after a skip), and by real
+    // libmpv when the audio file broke off mid-stream.
+    expect(YtDropoutWatch.audioBroke('ad', 'Error decoding audio.'), isTrue);
+    expect(
+        YtDropoutWatch.audioBroke('lavf',
+            'error reading packet: Invalid data found when processing input.'),
+        isTrue);
+    // Not a stream breaking: a reconnect starts this way and mends itself.
+    expect(YtDropoutWatch.audioBroke('ffmpeg', _premature), isFalse);
+    expect(YtDropoutWatch.audioBroke('cplayer', 'Audio device underrun detected.'),
+        isFalse);
+    expect(YtDropoutWatch.audioBroke('ffmpeg', _reconnect), isFalse);
+  });
 }
