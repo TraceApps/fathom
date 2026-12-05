@@ -3,7 +3,7 @@ part of 'jellyfin_client.dart';
 /// Playback: stream URLs, opening and closing live streams, device profiles, playback reporting, and image URLs.
 extension JellyfinStreamingApi on JellyfinClient {
 /// Direct stream URL for a video. libmpv plays the original file; the server
-  /// serves range requests so seeking works. Auth travels as the api_key param.
+  /// serves range requests so seeking works. Auth travels as the ApiKey param (Jellyfin 12 refuses api_key by default).
   String videoStreamUrl({
     required String baseUrl,
     required String itemId,
@@ -12,7 +12,7 @@ extension JellyfinStreamingApi on JellyfinClient {
     final params = {
       'static': 'true',
       'mediaSourceId': itemId,
-      'api_key': token,
+      'ApiKey': token,
       'deviceId': deviceId,
     };
     final q = params.entries
@@ -66,7 +66,7 @@ extension JellyfinStreamingApi on JellyfinClient {
         'static': 'true',
         'mediaSourceId': ?(ms['Id'] as String?),
         'playSessionId': ?playSessionId,
-        'api_key': token,
+        'ApiKey': token,
         'deviceId': deviceId,
       };
       final q = params.entries
@@ -127,7 +127,7 @@ extension JellyfinStreamingApi on JellyfinClient {
         'static': 'true',
         'mediaSourceId': ?(ms['Id'] as String?),
         'playSessionId': ?playSessionId,
-        'api_key': token,
+        'ApiKey': token,
         'deviceId': deviceId,
       };
       final q = params.entries
@@ -272,7 +272,7 @@ Future<LiveStreamHandle> _requestLiveStream({
           'mediaSourceId': ?(ms['Id'] as String?),
           'liveStreamId': ?liveStreamId,
           'playSessionId': ?playSessionId,
-          'api_key': token,
+          'ApiKey': token,
           'deviceId': deviceId,
         };
         final q = params.entries
@@ -491,7 +491,7 @@ static const _videoDeviceProfile = {
     required String itemId,
     required String token,
   }) {
-    final params = {'static': 'true', 'api_key': token, 'deviceId': deviceId};
+    final params = {'static': 'true', 'ApiKey': token, 'deviceId': deviceId};
     final q = params.entries
         .map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}')
         .join('&');
@@ -513,7 +513,7 @@ static const _videoDeviceProfile = {
     final params = {
       'UserId': userId,
       'DeviceId': deviceId,
-      'api_key': token,
+      'ApiKey': token,
       'AudioCodec': 'mp3',
       'Container': 'mp3',
       'MaxStreamingBitrate': '320000',
@@ -622,8 +622,13 @@ Future<void> _postPlayState(
             : '$baseUrl$deliveryUrl')
         : '$baseUrl/Videos/$itemId/${mediaSourceId ?? itemId}'
             '/Subtitles/$index/0/Stream.${subtitleExtension(codec)}';
-    if (raw.contains('api_key=')) return raw;
-    return '$raw${raw.contains('?') ? '&' : '?'}api_key=$token';
+    // Jellyfin 12 refuses the old `api_key` name by default; `ApiKey` works
+    // on 10.10 onward. Keep a key the server put in its own link, renamed.
+    final named = RegExp(r'([?&])(api_key|apikey)=', caseSensitive: false);
+    if (named.hasMatch(raw)) {
+      return raw.replaceFirstMapped(named, (m) => '${m[1]}ApiKey=');
+    }
+    return '$raw${raw.contains('?') ? '&' : '?'}ApiKey=$token';
   }
 
   /// The file extension the subtitle route wants. The server converts on the

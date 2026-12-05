@@ -180,7 +180,7 @@ Map<String, DBusValue> _metadataFor(Ref ref, BaseItemDto t) {
     // Auth travels in the URL: the desktop fetches art directly, no headers.
     meta['mpris:artUrl'] = DBusString(
         '${session.baseUrl}/Items/$imgId/Images/Primary'
-        '?api_key=${session.accessToken}&maxHeight=300'
+        '?ApiKey=${session.accessToken}&maxHeight=300'
         '${tag != null ? '&tag=$tag' : ''}');
   }
   return meta;

@@ -648,7 +648,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (tag == null) return null;
     final id = item.primaryImageTag != null ? item.id : widget.item.id;
     return '${session.baseUrl}/Items/$id/Images/Primary'
-        '?api_key=${session.accessToken}&maxHeight=300&tag=$tag';
+        '?ApiKey=${session.accessToken}&maxHeight=300&tag=$tag';
   }
 
   /// Re-establish the bits [_start] set up, for a player taken back from the
