@@ -1274,7 +1274,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     if (tag == null) return null;
     final id = item.primaryImageTag != null ? item.id : widget.item.id;
     return '${session.baseUrl}/Items/$id/Images/Primary'
-        '?api_key=${session.accessToken}&maxHeight=300&tag=$tag';
+        '?ApiKey=${session.accessToken}&maxHeight=300&tag=$tag';
   }
 
   void _reportProgress() {

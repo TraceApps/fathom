@@ -124,7 +124,7 @@ class SyncPlaySession {
     await ws?.close();
     final deviceId = ref.read(jellyfinClientProvider).deviceId;
     final wsBase = s.baseUrl.replaceFirst(RegExp(r'^http'), 'ws');
-    final url = '$wsBase/socket?api_key=${s.accessToken}&deviceId=$deviceId';
+    final url = '$wsBase/socket?ApiKey=${s.accessToken}&deviceId=$deviceId';
     try {
       final socket = await WebSocket.connect(url);
       _ws = socket;
