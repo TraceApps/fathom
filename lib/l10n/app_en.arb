@@ -2476,6 +2476,26 @@
   "@detailDownloading": {
     "description": "Button label while a download is in progress."
   },
+  "detailDownloadingPercent": "Downloading {percent}%",
+  "@detailDownloadingPercent": {
+    "description": "Button label while a download is in progress, with how far along it is.",
+    "placeholders": { "percent": { "type": "int" } }
+  },
+  "downloadPercent": "{percent}%",
+  "@downloadPercent": {
+    "description": "How far along a download is, as a percentage, in the download progress line.",
+    "placeholders": { "percent": { "type": "int" } }
+  },
+  "downloadOfTotal": "{done} of {total}",
+  "@downloadOfTotal": {
+    "description": "How much of a download is done, by size, in the download progress line: 1.2 GB of 2.7 GB.",
+    "placeholders": { "done": { "type": "String" }, "total": { "type": "String" } }
+  },
+  "downloadCountOfTotal": "{done} of {total}",
+  "@downloadCountOfTotal": {
+    "description": "How many items of an album, season or series have downloaded, on the Downloads tab and in its notification: 3 of 12. The numbers come in already written out.",
+    "placeholders": { "done": { "type": "String" }, "total": { "type": "String" } }
+  },
   "detailDownloadingTooltip": "Downloading…",
   "@detailDownloadingTooltip": {
     "description": "Tooltip while a download is in progress."
@@ -7413,6 +7433,26 @@
   "notifDownloadFailed": "Download failed",
   "@notifDownloadFailed": {
     "description": "OS notification title when a download fails."
+  },
+  "notifDownloadingPercent": "Downloading {percent}",
+  "@notifDownloadingPercent": {
+    "description": "OS notification title while one download is in progress. {percent} is the percentage already formatted, like 45%, and is left out while unknown.",
+    "placeholders": { "percent": { "type": "String" } }
+  },
+  "notifDownloadingGroup": "Downloading {name}",
+  "@notifDownloadingGroup": {
+    "description": "OS notification title while a whole album, artist, season or series downloads. {name} is its name.",
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "notifDownloadedGroup": "Downloaded {name}",
+  "@notifDownloadedGroup": {
+    "description": "OS notification title when every item of an album, artist, season or series has downloaded. {name} is its name.",
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "notifDownloadGroupFailed": "{failed} of {total} didn't download",
+  "@notifDownloadGroupFailed": {
+    "description": "OS notification text when some items of an album, artist, season or series failed to download.",
+    "placeholders": { "failed": { "type": "String" }, "total": { "type": "String" } }
   },
   "notifNewRequest": "New request",
   "@notifNewRequest": {

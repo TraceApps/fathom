@@ -22,8 +22,13 @@ import 'seerr_providers.dart';
 import 'session_controller.dart';
 import '../api/jellyfin_client.dart';
 import '../services/title_year.dart';
+import '../widgets/download_progress.dart' show downloadPartsSeparator;
 
 enum DownloadStatus { downloading, complete, failed }
+
+/// Downloads that share one system notification: an album's tracks, a
+/// season's or series' episodes. [id] keeps groups apart; [name] titles it.
+typedef _NotifyGroup = ({String id, String name});
 
 /// The resolved rating inputs for a title (the same values the detail page feeds
 /// to its score pills), cached at download time so the extra online ratings
@@ -160,6 +165,12 @@ class DownloadEntry {
   /// download time.
   final bool? watchedLocal;
 
+  /// While downloading: the file's full size in bytes and the estimated time
+  /// left, as the downloader last reported them. Null while unknown (a server
+  /// that doesn't say the size, the first moments of a download). Never saved.
+  final int? totalBytes;
+  final Duration? timeLeft;
+
   const DownloadEntry({
     required this.itemId,
     required this.name,
@@ -180,13 +191,18 @@ class DownloadEntry {
     this.unplayedItemCount,
     this.played,
     this.watchedLocal,
+    this.totalBytes,
+    this.timeLeft,
   });
 
   DownloadEntry copyWith(
           {DownloadStatus? status,
           double? progress,
           String? posterPath,
-          bool? watchedLocal}) =>
+          bool? watchedLocal,
+          int? totalBytes,
+          Duration? timeLeft,
+          bool clearTimeLeft = false}) =>
       DownloadEntry(
         itemId: itemId,
         name: name,
@@ -207,6 +223,8 @@ class DownloadEntry {
         unplayedItemCount: unplayedItemCount,
         played: played,
         watchedLocal: watchedLocal ?? this.watchedLocal,
+        totalBytes: totalBytes ?? this.totalBytes,
+        timeLeft: clearTimeLeft ? null : (timeLeft ?? this.timeLeft),
       );
 
   Map<String, dynamic> toJson() => {
@@ -269,6 +287,15 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
   static const _key = 'fathom_downloads';
   static const _dir = 'fathom_downloads';
   final _downloader = FileDownloader();
+
+  // {progress} is the downloader's own "45%" (empty until known), so the
+  // notification says how far along it is, not only the bar.
+  TaskNotification get _runningNotification =>
+      TaskNotification(tr.notifDownloadingPercent('{progress}'), '{displayName}');
+  TaskNotification get _completeNotification =>
+      TaskNotification(tr.notifDownloadComplete, '{displayName}');
+  TaskNotification get _errorNotification =>
+      TaskNotification(tr.notifDownloadFailed, '{displayName}');
   StreamSubscription<TaskUpdate>? _updatesSub;
 
   @override
@@ -283,9 +310,9 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
     unawaited(_downloader.configure(
         globalConfig: (Config.runInForeground, Config.always)));
     _downloader.configureNotification(
-      running: TaskNotification(tr.notifDownloading, '{displayName}'),
-      complete: TaskNotification(tr.notifDownloadComplete, '{displayName}'),
-      error: TaskNotification(tr.notifDownloadFailed, '{displayName}'),
+      running: _runningNotification,
+      complete: _completeNotification,
+      error: _errorNotification,
       progressBar: true,
     );
     ref.onDispose(() => _updatesSub?.cancel());
@@ -357,7 +384,13 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
       final m = _map;
       final e = m[id];
       if (e == null || update.progress < 0) return;
-      m[id] = e.copyWith(progress: update.progress.clamp(0.0, 1.0));
+      m[id] = e.copyWith(
+        progress: update.progress.clamp(0.0, 1.0),
+        totalBytes:
+            update.hasExpectedFileSize ? update.expectedFileSize : null,
+        timeLeft: update.hasTimeRemaining ? update.timeRemaining : null,
+        clearTimeLeft: !update.hasTimeRemaining,
+      );
       state = AsyncData(m);
     } else if (update is TaskStatusUpdate) {
       switch (update.status) {
@@ -382,8 +415,14 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
         case TaskStatus.paused:
           final m = _map;
           final e = m[id];
-          if (e != null && e.status != DownloadStatus.downloading) {
-            m[id] = e.copyWith(status: DownloadStatus.downloading);
+          // Waiting to try again, or paused: the old estimate no longer holds.
+          final stalled = update.status == TaskStatus.waitingToRetry ||
+              update.status == TaskStatus.paused;
+          if (e != null &&
+              (e.status != DownloadStatus.downloading ||
+                  (stalled && e.timeLeft != null))) {
+            m[id] = e.copyWith(
+                status: DownloadStatus.downloading, clearTimeLeft: stalled);
             state = AsyncData(m);
           }
       }
@@ -463,9 +502,12 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
       );
       // Cache the album's cover + detail once, then enqueue each track.
       unawaited(_cacheDetail(item));
+      final notify = res.items.where((t) => _wantsDownload(t.id)).length > 1
+          ? (id: item.id, name: item.name)
+          : null;
       for (final track in res.items) {
         await _enqueueAudio(track, session,
-            groupId: item.id, groupName: item.name);
+            groupId: item.id, groupName: item.name, notify: notify);
       }
       return;
     }
@@ -490,8 +532,10 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
   /// Enqueues one audio track, grouped under its album so the Downloads library
   /// and the album detail can treat the album like a series of tracks.
   Future<void> _enqueueAudio(BaseItemDto track, Session session,
-      {String? groupId, String? groupName}) async {
-    if (_map.containsKey(track.id)) return; // already downloaded / in flight
+      {String? groupId, String? groupName, _NotifyGroup? notify}) async {
+    // Already downloaded or under way. A failed one goes again, so its
+    // Retry (and downloading the album again) works, as for episodes.
+    if (!_wantsDownload(track.id)) return;
     final client = ref.read(jellyfinClientProvider);
     await _enqueue(
       track,
@@ -502,7 +546,16 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
       ),
       groupId: groupId,
       groupName: groupName,
+      notify: notify,
     );
+  }
+
+  /// Whether [id] still needs downloading: not yet downloaded, nor under way.
+  bool _wantsDownload(String id) {
+    final existing = _map[id];
+    return existing == null ||
+        (existing.status != DownloadStatus.complete &&
+            existing.status != DownloadStatus.downloading);
   }
 
   /// Enqueues each of [episodes] that isn't already downloaded or in flight.
@@ -537,13 +590,18 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
         played = series.userData.played;
       } catch (_) {}
     }
+    bool wanted(BaseItemDto ep) => _wantsDownload(ep.id);
+
+    // Several episodes share one notification, named after the series.
+    final first = episodes.isEmpty ? null : episodes.first;
+    final notify = episodes.where(wanted).length > 1 && first != null
+        ? (
+            id: first.seriesId ?? first.id,
+            name: first.seriesName ?? first.name,
+          )
+        : null;
     for (final ep in episodes) {
-      final existing = _map[ep.id];
-      if (existing != null &&
-          (existing.status == DownloadStatus.complete ||
-              existing.status == DownloadStatus.downloading)) {
-        continue;
-      }
+      if (!wanted(ep)) continue;
       await _enqueue(
         ep,
         client.videoStreamUrl(
@@ -557,6 +615,7 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
         unplayed: unplayed,
         played: played,
         asType: asType,
+        notify: notify,
       );
     }
   }
@@ -644,6 +703,7 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
       bool? played,
       String? groupId,
       String? groupName,
+      _NotifyGroup? notify,
       String? asType}) async {
     // A DVR recording either came in via the recordings context (asType) or
     // carries a source ChannelId a normal library item never has. Either way
@@ -732,6 +792,7 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
     // detail page has the familiar server-style info offline.
     unawaited(_cacheDetail(item));
 
+    _configureNotification(task, notify);
     debugPrint('[download] enqueue ${item.id} "${item.name}" -> $path');
     final ok = await _downloader.enqueue(task);
     debugPrint('[download] enqueue ${item.id} accepted=$ok');
@@ -743,6 +804,38 @@ class DownloadsController extends AsyncNotifier<Map<String, DownloadEntry>> {
         state = AsyncData(failed);
       }
     }
+  }
+
+  /// Gives [task] one shared system notification with the rest of an album,
+  /// artist, season or series downloading together: "Downloading Abbey
+  /// Road", "3 of 17  ·  21%", rather than one notification per track. The
+  /// downloader fills in the counts and percentage (Android).
+  ///
+  /// Set for every download, grouped or not: the downloader keeps a task's
+  /// setting for the session, so an episode retried on its own after its
+  /// season would otherwise still report as the season.
+  void _configureNotification(DownloadTask task, _NotifyGroup? group) {
+    if (group == null) {
+      _downloader.configureNotificationForTask(
+        task,
+        running: _runningNotification,
+        complete: _completeNotification,
+        error: _errorNotification,
+        progressBar: true,
+      );
+      return;
+    }
+    final count = tr.downloadCountOfTotal('{numFinished}', '{numTotal}');
+    _downloader.configureNotificationForTask(
+      task,
+      running: TaskNotification(tr.notifDownloadingGroup(group.name),
+          '$count$downloadPartsSeparator{progress}'),
+      complete: TaskNotification(tr.notifDownloadedGroup(group.name), count),
+      error: TaskNotification(
+          group.name, tr.notifDownloadGroupFailed('{numFailed}', '{numTotal}')),
+      progressBar: true,
+      groupNotificationId: 'fathom-${group.id}',
+    );
   }
 
   /// Cancels every in-progress download at once (leaving completed ones in

@@ -14,6 +14,7 @@ import '../models/youtube_history.dart';
 import '../models/youtube_video.dart';
 import '../services/shared_files.dart';
 import '../state/youtube_providers.dart';
+import '../widgets/download_progress.dart';
 import '../widgets/pick_bar.dart';
 import '../widgets/cached_image.dart';
 import '../widgets/context_menu.dart';
@@ -1017,11 +1018,19 @@ class _DownloadRow extends ConsumerWidget {
 
     final status = switch (d.status) {
       YtDownloadStatus.queued => l.ytDownloadWaiting,
-      YtDownloadStatus.downloading =>
-        d.stage == 'audio' ? l.ytDownloadingAudio : l.ytDownloadingVideo,
+      // The stage, then how far along it is: "Downloading video  ·  45%  ·
+      // 120 MB of 300 MB  ·  1m left". Video and audio are fetched one after
+      // the other, so each counts its own way to 100%.
+      YtDownloadStatus.downloading => [
+          d.stage == 'audio' ? l.ytDownloadingAudio : l.ytDownloadingVideo,
+          downloadProgressLine(l,
+              progress: d.progress,
+              totalBytes: d.totalBytes,
+              timeLeft: d.timeLeft),
+        ].where((s) => s.isNotEmpty).join(downloadPartsSeparator),
       // Merging has no progress of its own; saying so beats a frozen bar.
       YtDownloadStatus.merging => l.ytDownloadMerging,
-      YtDownloadStatus.done => [d.sizeLabel, l.ytDownloadSaved].where((s) => s.isNotEmpty).join('  ·  '),
+      YtDownloadStatus.done => [d.sizeLabel, l.ytDownloadSaved].where((s) => s.isNotEmpty).join(downloadPartsSeparator),
       YtDownloadStatus.failed => d.error ?? l.ytFailed,
       YtDownloadStatus.cancelled => l.ytDownloadCancelled,
     };
@@ -1112,13 +1121,16 @@ class _DownloadRow extends ConsumerWidget {
                         style: theme.textTheme.titleSmall
                             ?.copyWith(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
+                    // Two lines while downloading, so a phone's narrow row
+                    // keeps the size and time left rather than cutting them.
                     Text(status,
-                        maxLines: 1,
+                        maxLines: d.isActive ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: d.status == YtDownloadStatus.failed
                               ? scheme.error
                               : scheme.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         )),
                     if (d.isActive) ...[
                       const SizedBox(height: 6),

@@ -9,6 +9,7 @@ import '../state/downloads.dart';
 import '../widgets/app_snack.dart';
 import '../widgets/page_width.dart';
 import '../widgets/context_menu.dart';
+import '../widgets/download_progress.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/glass.dart';
@@ -546,8 +547,13 @@ class _DownloadTile extends ConsumerWidget {
       ),
       title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: switch (entry.status) {
-        DownloadStatus.downloading => LinearProgressIndicator(
-            value: entry.progress > 0 ? entry.progress : null),
+        DownloadStatus.downloading => DownloadProgressBar(
+            progress: entry.progress,
+            line: downloadProgressLine(l,
+                progress: entry.progress,
+                totalBytes: entry.totalBytes,
+                timeLeft: entry.timeLeft),
+          ),
         DownloadStatus.failed => Text(l.ytFailed),
         DownloadStatus.complete => Text(l.ytAvailableOffline),
       },
@@ -646,8 +652,15 @@ class _SeriesGroupTile extends ConsumerWidget {
         ],
       ),
       subtitle: active.isNotEmpty
-          ? LinearProgressIndicator(value: progress)
-          : Text('$done/$total'),
+          ? DownloadProgressBar(
+              progress: progress,
+              line: [
+                l.downloadCountOfTotal('$done', '$total'),
+                if (downloadPercent(progress) case final p?)
+                  l.downloadPercent(p),
+              ].join(downloadPartsSeparator),
+            )
+          : Text(l.downloadCountOfTotal('$done', '$total')),
       tilePadding: const EdgeInsets.only(left: 20, right: 4),
       children: _seasonRows(context, l, controller),
     );

@@ -8,6 +8,7 @@ import '../services/tv_mode.dart';
 import '../state/downloads.dart';
 import '../state/youtube_providers.dart';
 import 'app_spinner.dart';
+import 'download_progress.dart';
 
 /// Floating pills for downloads in flight: one for Jellyfin media, one for
 /// YouTube, stacked bottom-center so both can show at once without
@@ -119,10 +120,11 @@ class _Pill extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              if (progress != null) ...[
+              if (downloadPercent(progress) case final percent?) ...[
                 const SizedBox(width: 8),
                 Text(
-                  '${(progress! * 100).round()}%',
+                  // Rounded down, the same as every other download percentage.
+                  AppLocalizations.of(context).downloadPercent(percent),
                   style: TextStyle(
                     color: scheme.onPrimaryContainer.withValues(alpha: 0.8),
                     fontFeatures: const [FontFeature.tabularFigures()],

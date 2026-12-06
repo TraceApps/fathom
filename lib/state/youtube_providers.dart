@@ -21,6 +21,8 @@ import '../services/youtube_innertube.dart';
 import '../services/youtube_search_params.dart';
 import '../models/youtube_download.dart';
 import '../services/youtube_download.dart';
+import '../widgets/download_progress.dart'
+    show downloadPartsSeparator, downloadPercent;
 import '../services/diagnostics.dart';
 import '../services/download_keepalive.dart';
 import '../services/shared_files.dart';
@@ -1454,14 +1456,28 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
     final running = active.firstWhere(
         (d) => d.status != YtDownloadStatus.queued,
         orElse: () => active.first);
-    final p = running.progress;
-    unawaited(DownloadKeepAlive.update(
-      active.length == 1
-          ? tr.notifDownloading
-          : tr.notifDownloadingCount(active.length),
-      running.title,
-      p == null ? null : (p * 100).floor().clamp(0, 100),
-    ));
+    // The percentage in words as well as the bar: "Downloading 45%" for one,
+    // or the count with the running one's title and percentage for several.
+    final percent = downloadPercent(running.progress);
+    final percentText = percent == null ? null : tr.downloadPercent(percent);
+    // Video and audio each count to 100% in turn, so the stage is named,
+    // as on the Downloads tab: "Downloading audio  ·  45%".
+    final stage = switch (running.status) {
+      YtDownloadStatus.merging => tr.ytDownloadMerging,
+      YtDownloadStatus.downloading => running.stage == 'audio'
+          ? tr.ytDownloadingAudio
+          : tr.ytDownloadingVideo,
+      _ => tr.notifDownloading,
+    };
+    final title = active.length > 1
+        ? tr.notifDownloadingCount(active.length)
+        : percentText == null
+            ? stage
+            : '$stage$downloadPartsSeparator$percentText';
+    final text = active.length > 1 && percentText != null
+        ? '${running.title}$downloadPartsSeparator$percentText'
+        : running.title;
+    unawaited(DownloadKeepAlive.update(title, text, percent));
   }
 
   /// Picks up downloads that were under way when Fathom was last closed.
@@ -1697,6 +1713,7 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
     final cancel = CancelToken();
     _cancels[video.id] = cancel;
     var finished = false;
+    final pace = YtDownloadPace();
     try {
       final prefs = ref.read(preferencesProvider).asData?.value;
       final dir =
@@ -1712,18 +1729,24 @@ class YoutubeDownloads extends AsyncNotifier<List<YoutubeDownload>> {
             container: options.container,
             retries: prefs?.youtubeDownloadRetries ?? 3,
             cancelToken: cancel,
-            onProgress: (p) => _update(
-              video.id,
-              (d) => d.copyWith(
-                status: p.stage == 'merging'
-                    ? YtDownloadStatus.merging
-                    : YtDownloadStatus.downloading,
-                stage: p.stage,
-                progress: p.fraction,
-                clearProgress: p.fraction == null,
-                bytes: p.received > 0 ? p.received : d.bytes,
-              ),
-            ),
+            onProgress: (p) {
+              final left = pace.timeLeft(p);
+              _update(
+                video.id,
+                (d) => d.copyWith(
+                  status: p.stage == 'merging'
+                      ? YtDownloadStatus.merging
+                      : YtDownloadStatus.downloading,
+                  stage: p.stage,
+                  progress: p.fraction,
+                  clearProgress: p.fraction == null,
+                  bytes: p.received > 0 ? p.received : d.bytes,
+                  totalBytes: p.total > 0 ? p.total : 0,
+                  timeLeft: left,
+                  clearTimeLeft: left == null,
+                ),
+              );
+            },
           );
       final published = await _publish(file);
       final saved = published == null ? file : File(published);

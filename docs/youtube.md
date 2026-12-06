@@ -33,6 +33,7 @@ Download videos for offline viewing:
 Downloads run the same way as Jellyfin ones:
 
 - **They keep going in the background.** On Android a download carries on with Fathom closed or the phone locked, merging included, with its progress in a notification and another when it's done or has failed.
+- **Progress in numbers.** The **Downloads** tab shows which part is downloading (video, then audio, then the merge), with its percentage, size and time left; the notification shows the percentage, and the taskbar (Windows) or dock (Linux) shows it as for [Jellyfin downloads](features.md#offline-downloads).
 - **A dropped connection is retried** from where it stopped, a few times (**Retries**, under **Settings → YouTube**). One that still fails stays on the **Downloads** tab with **Retry**, which downloads it again the same way.
 - **Closed partway through**, one that was under way starts again from the beginning when Fathom opens.
 - **Simultaneous Downloads** sets how many run at once (2 to start); the rest wait their turn. On a computer they go to Downloads/Fathom unless you pick a folder.
