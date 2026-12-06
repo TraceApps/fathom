@@ -13,7 +13,7 @@ Open **Settings → Updates** to check manually, choose a channel, and turn **Au
 | **Stable** | Only full releases (for example `1.0.0`). The default. |
 | **Dev** | Full releases plus pre-release test builds, so you get new features and fixes early. |
 
-The updater always offers the newest version for your channel and downloads the build that matches your platform and CPU architecture automatically (x86_64 vs aarch64 on Linux; a universal APK on Android). When a new build is found, Fathom shows a dismissible banner and a notification in the bell, plus a system notification on Linux, Windows and Android, once per new version (turn it off with **Update Available** under **Settings → General → Notifications**).
+The updater always offers the newest version for your channel and downloads the build that matches your platform and CPU architecture automatically (x86_64 vs aarch64 on Linux; a universal APK on Android). When a new build is found, Fathom shows a dismissible banner and a notification in the bell, plus a system notification on Linux, Windows and Android, once per new version (turn it off with **Update Available** under **Settings → General → Notifications**; on a computer it also follows **System Notifications** there, and with that off it shows in Fathom instead).
 
 ## How versions work
 
