@@ -8,6 +8,7 @@ import '../services/tv_mode.dart';
 import '../state/audio_player.dart';
 import '../state/downloads.dart';
 import '../state/library_providers.dart';
+import '../widgets/download_progress.dart';
 import '../widgets/over_art_bar.dart';
 import '../widgets/context_menu.dart';
 import '../widgets/equalizer_bars.dart';
@@ -322,7 +323,7 @@ class AlbumView extends ConsumerWidget {
           (done + active.fold<double>(0, (a, e) => a + e.progress)) / trackCount;
       return HoverPillButton(
         icon: Icons.download_rounded,
-        label: l.detailDownloading,
+        label: downloadingLabel(l, progress),
         onTap: null,
         iconWidget: AppSpinner.inline(value: progress > 0 ? progress : null),
       );

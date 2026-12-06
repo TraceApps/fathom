@@ -9,6 +9,7 @@ import '../api/error_text.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../models/base_item.dart';
 import '../services/tv_mode.dart';
+import '../widgets/download_progress.dart';
 import '../widgets/over_art_bar.dart';
 import '../widgets/checked_menu_item.dart';
 import '../widgets/tv_focus.dart';
@@ -1078,7 +1079,7 @@ class _DownloadButton extends ConsumerWidget {
         return _btn(
           icon: Icons.download_rounded,
           tooltip: l.detailDownloadingTooltip,
-          label: l.detailDownloading,
+          label: downloadingLabel(l, entry.progress),
           onTap: null,
           iconOverride: AppSpinner.inline(
               value: entry.progress > 0 ? entry.progress : null,
@@ -1150,7 +1151,7 @@ class _DownloadButton extends ConsumerWidget {
       return _btn(
         icon: Icons.download_rounded,
         tooltip: l.detailDownloadingTooltip,
-        label: l.detailDownloading,
+        label: downloadingLabel(l, progress),
         onTap: null,
         iconOverride: AppSpinner.inline(
             value: progress > 0 ? progress : null,

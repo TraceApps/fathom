@@ -108,6 +108,36 @@ class YtDownloadProgress {
       total > 0 ? (received / total).clamp(0.0, 1.0) : null;
 }
 
+/// Estimates the time left in a download's current stage from how fast it
+/// has gone since that stage began. Says nothing for the first two seconds
+/// of a stage, or while the size is unknown, rather than guess wildly.
+class YtDownloadPace {
+  final DateTime Function() _now;
+  YtDownloadPace({DateTime Function()? now}) : _now = now ?? DateTime.now;
+
+  String _stage = '';
+  DateTime _since = DateTime.fromMillisecondsSinceEpoch(0);
+  int _from = 0;
+
+  Duration? timeLeft(YtDownloadProgress p) {
+    final now = _now();
+    if (p.stage != _stage || p.received < _from) {
+      _stage = p.stage;
+      _since = now;
+      _from = p.received;
+      return null;
+    }
+    final elapsed = now.difference(_since);
+    final got = p.received - _from;
+    if (p.total <= 0 || elapsed < const Duration(seconds: 2) || got <= 0) {
+      return null;
+    }
+    final left = (p.total - p.received).clamp(0, p.total);
+    return Duration(
+        microseconds: (left * elapsed.inMicroseconds / got).round());
+  }
+}
+
 /// Downloading a YouTube video to a file.
 ///
 /// The awkward part is that YouTube only serves video and audio together up to

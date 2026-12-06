@@ -25,6 +25,7 @@ import 'state/interface_scale.dart';
 import 'state/syncplay_session.dart';
 import 'state/mpris_integration.dart';
 import 'state/smtc_integration.dart';
+import 'state/taskbar_progress.dart';
 import 'state/pip_controller.dart';
 import 'state/popout_controller.dart';
 import 'state/preferences.dart';
@@ -237,6 +238,8 @@ class _FathomAppState extends ConsumerState<FathomApp> with WindowListener {
     // Linux, SMTC on Windows (each a no-op on the other platform).
     ref.watch(mprisProvider);
     ref.watch(smtcProvider);
+    // Download progress on the taskbar button (Windows) or dock icon (Linux).
+    ref.watch(taskbarProgressProvider);
     // Keep the internal/external address resolver alive (no-op unless the
     // active account has both addresses configured).
     ref.watch(serverAddressResolverProvider);

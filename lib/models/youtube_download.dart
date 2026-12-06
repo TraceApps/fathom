@@ -20,6 +20,11 @@ class YoutubeDownload {
   final String? error; // set when failed
   final int bytes; // received so far, for a human-readable size
 
+  /// While downloading: the current stage's full size in bytes (0 while
+  /// unknown) and its estimated time left (null while unknown). Never saved.
+  final int totalBytes;
+  final Duration? timeLeft;
+
   /// Local-only playback position, so reopening a downloaded video resumes
   /// where you left off — mirrors the Jellyfin downloads' local watched
   /// state rather than the online watch-history system, which records a
@@ -42,6 +47,8 @@ class YoutubeDownload {
     this.filePath,
     this.error,
     this.bytes = 0,
+    this.totalBytes = 0,
+    this.timeLeft,
     this.watchPositionSeconds = 0,
     this.watchDurationSeconds = 0,
     this.options,
@@ -67,9 +74,12 @@ class YoutubeDownload {
     String? filePath,
     String? error,
     int? bytes,
+    int? totalBytes,
+    Duration? timeLeft,
     int? watchPositionSeconds,
     int? watchDurationSeconds,
     bool clearProgress = false,
+    bool clearTimeLeft = false,
   }) =>
       YoutubeDownload(
         id: id,
@@ -82,6 +92,10 @@ class YoutubeDownload {
         filePath: filePath ?? this.filePath,
         error: error ?? this.error,
         bytes: bytes ?? this.bytes,
+        totalBytes: totalBytes ?? this.totalBytes,
+        timeLeft: clearProgress || clearTimeLeft
+            ? null
+            : (timeLeft ?? this.timeLeft),
         watchPositionSeconds: watchPositionSeconds ?? this.watchPositionSeconds,
         watchDurationSeconds: watchDurationSeconds ?? this.watchDurationSeconds,
         options: options,
