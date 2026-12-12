@@ -172,6 +172,12 @@ class BaseItemDto {
   final int? childCount; // e.g. number of items in a playlist / folder
   final String? playlistItemId; // per-entry id when listing playlist contents
   final String? logoImageTag; // the item's own Logo image (movies, series)
+  /// The item's own Thumb: Jellyfin's landscape card art, which its apps use
+  /// before the Backdrop on Continue Watching and similar rows.
+  final String? thumbImageTag;
+  /// The BlurHash of the first backdrop, as Jellyfin sends it: a few bytes
+  /// that also carry the picture's average color.
+  final String? backdropBlurHash;
   final String? parentLogoImageTag; // series logo, present on episodes
   final String? episodeTitle; // Live TV program's episode/subtitle
   final String? seriesPrimaryImageTag; // series poster, present on episodes
@@ -229,6 +235,8 @@ class BaseItemDto {
     this.childCount,
     this.playlistItemId,
     this.logoImageTag,
+    this.thumbImageTag,
+    this.backdropBlurHash,
     this.parentLogoImageTag,
     this.episodeTitle,
     this.seriesPrimaryImageTag,
@@ -376,6 +384,8 @@ class BaseItemDto {
       childCount: (json['ChildCount'] as num?)?.toInt(),
       playlistItemId: json['PlaylistItemId'] as String?,
       logoImageTag: imageTags['Logo'] as String?,
+      thumbImageTag: imageTags['Thumb'] as String?,
+      backdropBlurHash: _firstBackdropHash(json),
       parentLogoImageTag: json['ParentLogoImageTag'] as String?,
       episodeTitle: json['EpisodeTitle'] as String?,
       seriesPrimaryImageTag: json['SeriesPrimaryImageTag'] as String?,
@@ -627,3 +637,11 @@ String? firstMediaSourceId(Map<String, dynamic> json) {
   return null;
 }
 
+/// The BlurHash Jellyfin gives for an item's first backdrop, if any.
+String? _firstBackdropHash(Map<String, dynamic> json) {
+  final tags = json['BackdropImageTags'];
+  final hashes = (json['ImageBlurHashes'] as Map?)?['Backdrop'];
+  if (tags is! List || tags.isEmpty || hashes is! Map) return null;
+  final h = hashes[tags.first];
+  return h is String ? h : null;
+}

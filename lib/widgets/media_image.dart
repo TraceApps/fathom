@@ -17,6 +17,12 @@ import '../api/jellyfin_client.dart';
 class MediaImage extends ConsumerWidget {
   final BaseItemDto item;
   final bool landscape;
+
+  /// For a landscape card (Continue Watching, a playlist row): use the
+  /// item's Thumb before its Backdrop, as Jellyfin's own apps do. A Backdrop
+  /// is made to sit behind text, and some are mostly empty (a white field
+  /// with the art at one side), which reads as a broken card when cropped.
+  final bool preferThumb;
   /// The icon when there's no picture. Unset, it follows the item's kind (a
   /// person, music, a show, a playlist), so a song isn't shown as a film.
   final IconData? placeholderIcon;
@@ -43,6 +49,7 @@ class MediaImage extends ConsumerWidget {
     super.key,
     required this.item,
     this.landscape = false,
+    this.preferThumb = false,
     this.placeholderIcon,
     this.placeholder,
     this.maxWidth,
@@ -51,7 +58,8 @@ class MediaImage extends ConsumerWidget {
     this.filterQuality = FilterQuality.low,
   });
 
-  ({String itemId, String type, String? tag})? _pick() {
+  @visibleForTesting
+  ({String itemId, String type, String? tag})? pick() {
     if (landscape) {
       // Episode "Primary" is a landscape still — ideal for Continue Watching.
       // The tag is optional: Jellyfin serves the still by id, so a downloaded
@@ -59,6 +67,9 @@ class MediaImage extends ConsumerWidget {
       // image just 404s to the placeholder).
       if (item.isEpisode) {
         return (itemId: item.id, type: 'Primary', tag: item.primaryImageTag);
+      }
+      if (preferThumb && item.thumbImageTag != null) {
+        return (itemId: item.id, type: 'Thumb', tag: item.thumbImageTag!);
       }
       if (item.backdropImageTags.isNotEmpty) {
         return (
@@ -139,7 +150,7 @@ class MediaImage extends ConsumerWidget {
           )
         : _placeholder(context);
 
-    final pick = _pick();
+    final pick = this.pick();
     // Offline (or no server-side image known): use the downloaded copy if we
     // cached one, else the placeholder.
     if (session == null || pick == null) return fileOrPlaceholder(context);
