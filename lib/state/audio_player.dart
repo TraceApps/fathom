@@ -30,6 +30,7 @@ import '../models/youtube_audio_item.dart';
 import '../models/youtube_video.dart';
 import '../services/live_players.dart';
 import '../services/youtube_innertube.dart' show YtChannelTabKind;
+import '../services/youtube_dropout.dart';
 import '../services/youtube_streams.dart';
 import 'providers.dart';
 import 'youtube_providers.dart';
@@ -220,6 +221,13 @@ class AudioController extends Notifier<AudioState> {
   // blast through every track in a couple seconds — stop after this many in a
   // row. Reset on any successful open or user-initiated skip.
   int _ytResolveFailStreak = 0;
+  // Dropouts on the current YouTube track (see YtDropoutWatch), fresh for
+  // every play of a track, so a dropped connection reloads the track instead
+  // of skipping it.
+  YtDropoutWatch _ytDropout = YtDropoutWatch();
+  // A dropped track whose reload couldn't get through (still offline): Play
+  // tries it again from this spot rather than resuming a dead link.
+  ({YoutubeAudioItem item, Duration at})? _ytStalled;
   static const _ytMaxResolveFailStreak = 4;
   // Bumped on every YouTube-audio open, so a load-watchdog from a track we've
   // already moved past can't skip the current one.
@@ -305,7 +313,7 @@ class AudioController extends Notifier<AudioState> {
       // retries, or the next one starts the station again.
       h.onPlay = () => state.isRadio && _radioNeedsReconnect
           ? _reconnectRadio(force: true)
-          : _player.play();
+          : (_retryStalledYt() ?? _player.play());
       h.onPause = () async {
         if (state.isRadio) _cancelRadioReconnect('paused');
         await _player.pause();
@@ -475,17 +483,48 @@ class AudioController extends Notifier<AudioState> {
     // track is a single Media, so advance the YouTube queue ourselves when it
     // finishes.
     final subCompleted = _player.stream.completed.listen((done) {
+      // Library music: the player walks its own queue, and says "completed"
+      // once, when the last song has played out (never with repeat on). A
+      // playlist that goes on to a video after its songs waits for this.
+      if (done &&
+          !state.isYoutubeAudio &&
+          !state.isRadio &&
+          state.current != null &&
+          _player.state.duration > Duration.zero &&
+          state.repeat == PlaylistMode.none &&
+          _player.state.playlist.index >=
+              _player.state.playlist.medias.length - 1) {
+        onMusicQueueFinished?.call();
+      }
       if (!done || !state.isYoutubeAudio) return;
       // media_kit also fires `completed` when a media fails to open (its
       // duration stays zero). Only a real end-of-track — a non-zero duration
       // that actually played out — should advance, otherwise a bad/expired URL
       // cascades "completed -> next -> completed" through the whole queue.
       if (_player.state.duration <= Duration.zero) return;
+      // A dropped connection ends the track early (the link is tied to the
+      // old address and the reconnect is refused): reload it from the same
+      // spot with a fresh link instead of moving on.
+      final cur = state.ytCurrent;
+      final pos = _player.state.position;
+      if (cur != null &&
+          YtDropoutWatch.endedEarly(pos, _player.state.duration)) {
+        if (_ytDropout.takeTry(pos)) {
+          Diagnostics.instance.add('yt', 'track dropped at ${pos.inSeconds}s; '
+              'reloading (try ${_ytDropout.tries})');
+          _ytUrlCache.remove(cur.videoId); // the old link is the dead one
+          unawaited(_playYtItem(cur, startAt: pos, reload: true));
+          return;
+        }
+        Diagnostics.instance.add(
+            'yt', 'track keeps dropping; moving on at ${pos.inSeconds}s');
+      }
       // The sleep timer is set to stop at the end of this track.
       if (ref.read(sleepTimerProvider.notifier).consumeEndOfItem()) return;
       // Repeat-one: replay the current track instead of advancing. The Next
       // button still skips, because it calls _ytNext directly.
       if (state.repeat == PlaylistMode.single) {
+        _ytDropout = YtDropoutWatch(); // a new play of the track
         unawaited(_player.seek(Duration.zero));
         unawaited(_player.play());
         return;
@@ -500,6 +539,8 @@ class AudioController extends Notifier<AudioState> {
     if (h != null) {
       subPlaying = _player.stream.playing.listen((playing) {
         _pushPlaybackState();
+        // Tell the server right away, not at the next ten-second report.
+        _reportProgress();
         // Claim audio focus whenever playback starts, not only when a source
         // is opened. Another app taking focus for good makes audio_session
         // drop both the focus and its headphone-disconnect listener, and
@@ -539,7 +580,10 @@ class AudioController extends Notifier<AudioState> {
       }
     });
     _progressTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      _reportProgress();
+      // Only while playing. The pause itself is reported as it happens; a
+      // paused song reporting every ten seconds told the server it was
+      // what's on, over a video playing in the same app.
+      if (_player.state.playing) _reportProgress();
       _pushPlaybackState();
     });
     // Sleep timer: a timed stop fades out whatever is playing (or pauses the
@@ -990,11 +1034,17 @@ class AudioController extends Notifier<AudioState> {
   /// reused) and open it. Pushes now-playing and pre-resolves the next queued
   /// item so the hand-over when this one ends is near-seamless.
   Future<void> _playYtItem(YoutubeAudioItem item,
-      {Duration startAt = Duration.zero, bool retried = false}) async {
+      {Duration startAt = Duration.zero,
+      bool retried = false,
+      bool reload = false}) async {
     // Claim this load up front so a newer skip (Next/Previous pressed while this
     // slow resolve is still running) supersedes it — otherwise the stale resolve
     // opens over the track the user actually skipped to.
     final token = ++_ytLoadToken;
+    _ytStalled = null;
+    // A new play of a track starts its dropout tries over; a reload keeps
+    // counting.
+    if (!reload) _ytDropout = YtDropoutWatch();
     final url = await _resolveYtUrl(item.videoId);
     if (token != _ytLoadToken) return; // superseded by a newer skip
     if (url == null) {
@@ -1005,6 +1055,15 @@ class AudioController extends Notifier<AudioState> {
       // playlist doesn't race through every track in seconds. Don't retry: it
       // only adds requests and deepens any rate-limit throttle.
       if (token != _ytLoadToken) return; // superseded by a newer skip
+      // Reloading a dropped track: the network is likely still down, and
+      // moving on would ignore repeat-one and the sleep timer. Stop here,
+      // and let Play try again from the same spot.
+      if (reload) {
+        _ytStalled = (item: item, at: startAt);
+        Diagnostics.instance.add('yt',
+            'track reload failed (offline?); Play retries at ${startAt.inSeconds}s');
+        return;
+      }
       if (++_ytResolveFailStreak >= _ytMaxResolveFailStreak) {
         _ytResolveFailStreak = 0;
         _ytAdvancing = false; // release so the user can start playback again
@@ -1015,26 +1074,34 @@ class AudioController extends Notifier<AudioState> {
     }
     if (!state.isYoutubeAudio) return; // left YouTube mode while resolving
     _ytResolveFailStreak = 0; // resolved OK — clear the failure guard
-    _ytPlayed.add(item.videoId);
+    if (!reload) _ytPlayed.add(item.videoId);
     state = state.copyWith(ytCurrent: item);
     await _activateAudioSession();
     if (token != _ytLoadToken) return; // superseded during session activation
-    await _player.open(Media(url));
+    // Open at the spot rather than at 0:00 and seek: no blip of the start.
+    await _player.open(
+        Media(url, start: startAt > Duration.zero ? startAt : null));
     _applyVolume();
-    if (startAt > Duration.zero) unawaited(_seekWhenReady(startAt));
-    _pushYtNowPlaying(item);
-    _pushPlaybackState();
-    _pushQueue(); // current track advanced — refresh the car's up-next
-    final up = ref.read(youtubeQueueProvider);
-    if (up.isNotEmpty) unawaited(_resolveYtUrl(up.first.id));
-    unawaited(_watchLoad(item, token, retried));
+    // A reload is the same track: the now-playing card, the queue and the
+    // next track's link are already in place.
+    if (!reload) {
+      _pushYtNowPlaying(item);
+      _pushPlaybackState();
+      _pushQueue(); // current track advanced: refresh the car's up-next
+      final up = ref.read(youtubeQueueProvider);
+      if (up.isNotEmpty) unawaited(_resolveYtUrl(up.first.id));
+    } else {
+      _pushPlaybackState();
+    }
+    unawaited(_watchLoad(item, token, retried, startAt, reload));
   }
 
   /// Guard against a track that never actually loads — an expired or blocked URL
   /// that media_kit neither plays nor reports a duration for. If no real
   /// duration arrives, re-resolve a fresh URL once (a stale cached URL is the
   /// usual culprit), then skip forward — rather than hang on "loading" forever.
-  Future<void> _watchLoad(YoutubeAudioItem item, int token, bool retried) async {
+  Future<void> _watchLoad(YoutubeAudioItem item, int token, bool retried,
+      Duration startAt, bool reload) async {
     if (_player.state.duration > Duration.zero) return;
     try {
       await _player.stream.duration
@@ -1050,9 +1117,14 @@ class AudioController extends Notifier<AudioState> {
       }
       if (!retried) {
         _ytUrlCache.remove(item.videoId); // drop the (likely stale) URL
-        await _playYtItem(item, retried: true);
-      } else {
+        await _playYtItem(item,
+            startAt: startAt, retried: true, reload: reload);
+      } else if (!reload) {
         await _ytNext();
+      } else {
+        _ytStalled = (item: item, at: startAt);
+        Diagnostics.instance.add('yt',
+            'track reload never loaded (offline?); Play retries at ${startAt.inSeconds}s');
       }
     }
   }
@@ -1096,18 +1168,6 @@ class AudioController extends Notifier<AudioState> {
     final url = await resolveYoutubeAudioUrl(videoId);
     if (url != null) _ytUrlCache[videoId] = (url: url, at: DateTime.now());
     return url;
-  }
-
-  /// Seek once the media has a real duration (a fresh open reports zero briefly).
-  Future<void> _seekWhenReady(Duration target) async {
-    try {
-      if (_player.state.duration <= target) {
-        await _player.stream.duration
-            .firstWhere((d) => d > target)
-            .timeout(const Duration(seconds: 12));
-      }
-      await _player.seek(target);
-    } catch (_) {}
   }
 
   /// Advance: the shared queue wins (an explicit instruction), then autoplay a
@@ -1196,6 +1256,31 @@ class AudioController extends Notifier<AudioState> {
       duration: dur,
       artUri: Uri.tryParse(item.thumbnailUrl),
     ));
+  }
+
+  /// Called when the music queue has played out to its end. One listener:
+  /// the playlist run, which may have a video to go on to.
+  void Function()? onMusicQueueFinished;
+
+  /// Stop the music and put its queue away, so the mini player closes: the
+  /// server is told playback ended, and the notification goes with it.
+  /// Shuffle and repeat stay as they were set.
+  Future<void> stopMusic() async {
+    _reportStopped();
+    await _player.stop();
+    state = AudioState(
+      shuffle: state.shuffle,
+      repeat: state.repeat,
+      radioStation: state.radioStation,
+      radioTitle: state.radioTitle,
+      radioArtwork: state.radioArtwork,
+      radioSeekable: state.radioSeekable,
+      radioBehindLive: state.radioBehindLive,
+      radioWindow: state.radioWindow,
+      // YouTube audio too: the bar's Stop is the same button for it, and
+      // keeping it left the bar up, paused, with nothing to resume.
+    );
+    _pushPlaybackState();
   }
 
   /// Stop background YouTube audio and leave the mode. Leaves the shared queue
@@ -1785,6 +1870,7 @@ class AudioController extends Notifier<AudioState> {
       token: c.session.accessToken,
       itemId: id,
       positionTicks: _lastPositionTicks,
+      isPaused: !_player.state.playing,
     ));
   }
 
@@ -1799,6 +1885,22 @@ class AudioController extends Notifier<AudioState> {
       positionTicks: _lastPositionTicks,
     ));
     _reportedId = null;
+  }
+
+  /// Play on a YouTube track whose dropout reload couldn't get through:
+  /// reload it from where it stopped. Null when there's nothing to retry.
+  Future<void>? _retryStalledYt() {
+    final st = _ytStalled;
+    if (st == null ||
+        !state.isYoutubeAudio ||
+        state.ytCurrent?.videoId != st.item.videoId ||
+        // Really playing (it loaded after all). A link that never loaded can
+        // still read as playing, and that tap must retry, not pause.
+        (_player.state.playing && _player.state.duration > Duration.zero)) {
+      return null;
+    }
+    Diagnostics.instance.add('yt', 'Play: retrying the dropped track');
+    return _playYtItem(st.item, startAt: st.at, reload: true);
   }
 
   Future<void> togglePlay() {
@@ -1816,6 +1918,8 @@ class AudioController extends Notifier<AudioState> {
           .add('radio', 'togglePlay: resuming via reconnect (needsReconnect)');
       return _reconnectRadio();
     }
+    final stalled = _retryStalledYt();
+    if (stalled != null) return stalled;
     if (state.isRadio) {
       Diagnostics.instance.add('radio',
           'togglePlay: playing=${_player.state.playing}, needsReconnect=$_radioNeedsReconnect');

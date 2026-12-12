@@ -265,11 +265,12 @@ class _MiniCardState extends ConsumerState<_MiniCard> {
                             fontSize: 12,
                             fontWeight: FontWeight.w600)),
                   ),
-                  _IconDot(
-                    icon: Icons.open_in_new_rounded,
-                    tooltip: l.playerPopOut,
-                    onTap: () => ref.read(popoutProvider.notifier).enter(),
-                  ),
+                  if (popoutAvailable)
+                    _IconDot(
+                      icon: Icons.open_in_new_rounded,
+                      tooltip: l.playerPopOut,
+                      onTap: () => ref.read(popoutProvider.notifier).enter(),
+                    ),
                   _IconDot(
                     icon: Icons.close_rounded,
                     tooltip: l.commonClose,
@@ -286,7 +287,7 @@ class _MiniCardState extends ConsumerState<_MiniCard> {
               initialData: player.state.playing,
               builder: (_, snap) {
                 final playing = snap.data ?? false;
-                return InkWell(
+                return Semantics(button: true, label: playing ? l.commonPause : l.commonPlay, child: InkWell(
                   onTap: player.playOrPause,
                   customBorder: const CircleBorder(),
                   child: Container(
@@ -302,7 +303,7 @@ class _MiniCardState extends ConsumerState<_MiniCard> {
                         size: 28,
                         color: Colors.white),
                   ),
-                );
+                ));
               },
             ),
           ),

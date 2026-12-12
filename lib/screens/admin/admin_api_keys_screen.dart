@@ -2,10 +2,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../api/error_text.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/admin_providers.dart';
 import '../../state/providers.dart';
 import '../../state/session_controller.dart';
+import '../../widgets/page_width.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/tv_keyboard.dart';
 import '../../widgets/ui_common.dart';
@@ -62,7 +65,8 @@ class AdminApiKeysScreen extends ConsumerWidget {
     final ok = await confirm(context,
         title: l.adminRevokeApiKeyConfirm,
         message: l.adminRevokeApiKeyBody,
-        confirmLabel: l.adminRevoke);
+        confirmLabel: l.adminRevoke,
+        destructive: true);
     if (!ok) return;
     try {
       await ref.read(jellyfinClientProvider).deleteApiKey(
@@ -87,10 +91,11 @@ class AdminApiKeysScreen extends ConsumerWidget {
       body: keys.when(
         loading: () => const Center(child: AppSpinner()),
         error: (e, _) => ErrorView(
-            message: '$e', onRetry: () => ref.invalidate(adminApiKeysProvider)),
+            message: errorText(e), onRetry: () => ref.invalidate(adminApiKeysProvider)),
         data: (list) => list.isEmpty
-            ? Center(child: Text(l.adminNoApiKeys))
-            : ListView.separated(
+            ? EmptyState(icon: Icons.key_rounded, title: l.adminNoApiKeys)
+            : PageWidth(builder: (c, inset) => ListView.separated(
+                padding: pageInsetsSafe(c, inset),
                 itemCount: list.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, i) {
@@ -98,7 +103,7 @@ class AdminApiKeysScreen extends ConsumerWidget {
                   final token = '${k['AccessToken'] ?? ''}';
                   return ListTile(
                     leading: const Icon(Icons.key_rounded),
-                    title: Text('${k['AppName'] ?? '—'}'),
+                    title: Text('${k['AppName'] ?? '-'}'),
                     subtitle: Text(token.length > 12
                         ? '${token.substring(0, 12)}…'
                         : token),
@@ -109,7 +114,7 @@ class AdminApiKeysScreen extends ConsumerWidget {
                     ),
                   );
                 },
-              ),
+              )),
       ),
     );
   }

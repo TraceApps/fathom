@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/tv_focus.dart';
+import '../api/error_text.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../models/seerr_detail.dart';
 import '../state/seerr_providers.dart';
@@ -29,14 +31,20 @@ class SeerrSeasonScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(seasonName)),
       body: async.when(
         loading: () => const Center(child: AppSpinner()),
-        error: (e, _) => ErrorView(message: '$e'),
+        error: (e, _) => ErrorView(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(seerrSeasonProvider((tvId: tvId, seasonNumber: seasonNumber))),
+        ),
         data: (episodes) => episodes.isEmpty
             ? Center(child: Text(l.detailNoEpisodes))
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
                 itemCount: episodes.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (context, i) => _EpisodeTile(episode: episodes[i]),
+                // Each episode is a stop for the remote, or the page couldn't be
+                // scrolled with one: there is nothing here to press.
+                itemBuilder: (context, i) =>
+                    TvReadStop(child: _EpisodeTile(episode: episodes[i])),
               ),
       ),
     );

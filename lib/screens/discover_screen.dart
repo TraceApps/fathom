@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../theme/status_colors.dart';
+import '../api/error_text.dart';
 import '../api/seerr_client.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../routing/app_shell.dart';
@@ -12,11 +14,17 @@ import '../models/seerr_custom_slider.dart';
 import '../models/seerr_genre.dart';
 import '../models/seerr_request.dart';
 import '../models/seerr_result.dart';
+import '../models/arr.dart';
+import '../services/tv_mode.dart';
+import '../state/arr_providers.dart';
 import '../state/preferences.dart';
 import '../state/seerr_providers.dart';
+import '../theme/app_theme.dart';
+import '../widgets/page_width.dart';
 import '../widgets/reorder.dart';
 import '../widgets/app_dropdown.dart';
 import '../widgets/app_snack.dart';
+import '../widgets/arr_widgets.dart';
 import '../widgets/cached_image.dart';
 import '../widgets/context_menu.dart';
 import '../widgets/search_field.dart';
@@ -37,7 +45,10 @@ import '../widgets/ui_common.dart';
 
 /// Seerr Discover: browse trending / popular and request titles.
 class DiscoverScreen extends ConsumerWidget {
-  const DiscoverScreen({super.key});
+  const DiscoverScreen({super.key, this.initialTab = 0});
+
+  /// The tab to open on: 0 Discover, 1 Search, 2 Requests.
+  final int initialTab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,7 +58,7 @@ class DiscoverScreen extends ConsumerWidget {
       return Scaffold(
         appBar: AppBar(
             leading: mobileDrawerLeading(context),
-            title: const Text('Seerr')),
+            title: Text(l.browseDiscover)),
         body: EmptyState(
           icon: Icons.travel_explore_rounded,
           title: l.browseConnectSeerr,
@@ -61,10 +72,11 @@ class DiscoverScreen extends ConsumerWidget {
     }
     return DefaultTabController(
       length: 3,
+      initialIndex: initialTab,
       child: Scaffold(
         appBar: AppBar(
-          leading: mobileDrawerLeading(context),
-          title: const Text('Seerr'),
+          leading: mobileLeading(context),
+          title: Text(l.browseDiscover),
           actions: [
             // Only meaningful on the Discover tab, so it appears there alone.
             Builder(builder: (context) {
@@ -88,7 +100,7 @@ class DiscoverScreen extends ConsumerWidget {
           ],
           bottom: TabBar(
             tabs: [
-              Tab(text: l.browseDiscover),
+              Tab(text: l.seerrTabBrowse),
               Tab(text: l.commonSearch),
               Tab(text: l.browseRequests),
             ],
@@ -425,6 +437,7 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
           await client.retryRequest(r.id);
       }
       ref.invalidate(seerrRecentRequestsProvider);
+      ref.invalidate(seerrPendingRequestsProvider);
       ref.invalidate(seerrRequestsProvider);
       final done = switch (action) {
         'approve' => l.browseApprovedTitle(title),
@@ -442,7 +455,7 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
   Widget _actions() {
     final l = AppLocalizations.of(context);
     final r = widget.request;
-    final perms = ref.watch(seerrPermissionsProvider).asData?.value ?? 0;
+    final perms = ref.watch(seerrPermissionsProvider).value ?? 0;
     if (!seerrCan(perms, kSeerrManageRequests)) return const SizedBox.shrink();
     final pills = <Widget>[];
     if (r.isPending) {
@@ -661,8 +674,8 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
                   child: Text(statusLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Colors.white,
+                      style: TextStyle(
+                          color: onStatus(statusColor),
                           fontSize: 12,
                           fontWeight: FontWeight.w700)),
                 ),
@@ -1028,18 +1041,22 @@ class SeerrCategoryScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final async = switch (categoryKey) {
-      'popularMovies' => ref.watch(seerrMoviesProvider),
-      'popularSeries' => ref.watch(seerrTvProvider),
-      'upcomingMovies' => ref.watch(seerrUpcomingMoviesProvider),
-      'upcomingSeries' => ref.watch(seerrUpcomingTvProvider),
-      _ => ref.watch(seerrTrendingProvider),
+    final provider = switch (categoryKey) {
+      'popularMovies' => seerrMoviesProvider,
+      'popularSeries' => seerrTvProvider,
+      'upcomingMovies' => seerrUpcomingMoviesProvider,
+      'upcomingSeries' => seerrUpcomingTvProvider,
+      _ => seerrTrendingProvider,
     };
+    final async = ref.watch(provider);
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: async.when(
         loading: () => const PosterGridSkeleton(),
-        error: (e, _) => ErrorView(message: '$e'),
+        error: (e, _) => ErrorView(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(provider),
+        ),
         data: (list) => list.isEmpty
             ? EmptyState(
                 icon: Icons.movie_filter_rounded,
@@ -1141,7 +1158,10 @@ class _SeerrGenreScreenState extends ConsumerState<SeerrGenreScreen> {
       ]),
       body: async.when(
         loading: () => const PosterGridSkeleton(),
-        error: (e, _) => ErrorView(message: '$e'),
+        error: (e, _) => ErrorView(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(seerrGenreResultsProvider(( mediaType: widget.mediaType, genreId: widget.genreId, sortBy: _sortBy, ))),
+        ),
         data: (list) => list.isEmpty
             ? EmptyState(
                 icon: Icons.movie_filter_rounded,
@@ -1186,7 +1206,10 @@ class _SeerrCompanyScreenState extends ConsumerState<SeerrCompanyScreen> {
       ]),
       body: async.when(
         loading: () => const PosterGridSkeleton(),
-        error: (e, _) => ErrorView(message: '$e'),
+        error: (e, _) => ErrorView(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(seerrCompanyResultsProvider((kind: widget.kind, id: widget.id, sortBy: _sortBy))),
+        ),
         data: (list) => list.isEmpty
             ? EmptyState(
                 icon: Icons.movie_filter_rounded,
@@ -1268,9 +1291,9 @@ class SeerrDiscoverLayoutScreen extends ConsumerWidget {
                 ),
               ),
               Expanded(
-                child: ReorderableListView(
+                child: PageWidth(builder: (_, inset) => ReorderableListView(
                   buildDefaultDragHandles: false,
-                  padding: const EdgeInsets.only(top: 4, bottom: 96),
+                  padding: pageInsets(inset, const EdgeInsets.only(top: 4, bottom: 96)),
                   // ignore: deprecated_member_use
                   onReorder: (oldIndex, newIndex) {
                     final list = [...rows];
@@ -1371,7 +1394,7 @@ class SeerrDiscoverLayoutScreen extends ConsumerWidget {
                         ),
                       ),
                   ],
-                ),
+                )),
               ),
             ],
           ),
@@ -1442,14 +1465,9 @@ class _SeerrSearchTabState extends ConsumerState<_SeerrSearchTab> {
                 )
               : async.when(
                   loading: () => const PosterGridSkeleton(),
-                  error: (e, _) => Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text('$e',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.error)),
-                    ),
+                  error: (e, _) => ErrorView(
+                    message: errorText(e),
+                    onRetry: () => ref.invalidate(seerrSearchProvider),
                   ),
                   data: (list) => list.isEmpty
                       ? EmptyState(
@@ -1553,7 +1571,7 @@ class _RequestsTab extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
-        Padding(
+        PageHeader(maxWidth: cardListMaxWidth, child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
           child: Wrap(
             spacing: 8,
@@ -1615,11 +1633,14 @@ class _RequestsTab extends ConsumerWidget {
               ),
             ],
           ),
-        ),
+        )),
         Expanded(
           child: async.when(
             loading: () => const Center(child: AppSpinner()),
-            error: (e, _) => ErrorView(message: '$e'),
+            error: (e, _) => ErrorView(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(seerrRequestsProvider),
+        ),
             data: (list) => list.isEmpty
                 ? EmptyState(
                     icon: Icons.inbox_rounded,
@@ -1628,12 +1649,12 @@ class _RequestsTab extends ConsumerWidget {
                 : RefreshIndicator(
                     onRefresh: () async =>
                         ref.invalidate(seerrRequestsProvider),
-                    child: ListView.builder(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: PageWidth(maxWidth: cardListMaxWidth, builder: (_, inset) => ListView.builder(
+                      padding: pageInsets(inset, const EdgeInsets.symmetric(vertical: 6)),
                       itemCount: list.length,
                       itemBuilder: (context, i) =>
-                          _RequestTile(request: list[i]),
-                    ),
+                          SeerrRequestTile(request: list[i]),
+                    )),
                   ),
           ),
         ),
@@ -1655,9 +1676,11 @@ String _seerrAgo(AppLocalizations l, String? iso) {
 
 /// A Jellyseerr-style request row: backdrop, poster, title, the request fields
 /// (status, requested/modified by, profile), and permission-gated actions.
-class _RequestTile extends ConsumerWidget {
+/// Discover's Requests tab lists them all; the Manage section's Activity tab
+/// lists the ones waiting for an answer.
+class SeerrRequestTile extends ConsumerWidget {
   final SeerrRequest request;
-  const _RequestTile({required this.request});
+  const SeerrRequestTile({super.key, required this.request});
 
   (String, Color) _status(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -1686,18 +1709,27 @@ class _RequestTile extends ConsumerWidget {
 
   Future<void> _act(BuildContext context, WidgetRef ref, String action) async {
     final l = AppLocalizations.of(context);
+    // The lists are told through the app's own scope, not the row's: an
+    // answer takes the row off its list, and it may be gone (scrolled away,
+    // or answered from a sheet) before Seerr has replied.
+    final scope = ProviderScope.containerOf(context, listen: false);
+    void changed() {
+      scope.invalidate(seerrRequestsProvider);
+      scope.invalidate(seerrRecentRequestsProvider);
+      scope.invalidate(seerrPendingRequestsProvider);
+    }
+
     if (action == 'edit') {
       final ok = await showSeerrEditRequestDialog(context, request);
       if (ok) {
-        ref.invalidate(seerrRequestsProvider);
-        ref.invalidate(seerrRecentRequestsProvider);
+        changed();
         if (context.mounted) {
           showSnack(context, l.browseRequestUpdated, kind: SnackKind.success);
         }
       }
       return;
     }
-    final client = ref.read(seerrClientProvider);
+    final client = scope.read(seerrClientProvider);
     if (client == null) return;
     if (action == 'delete' &&
         !await _confirm(context, l.browseDeleteRequest, l.browseDeleteRequest)) {
@@ -1712,12 +1744,11 @@ class _RequestTile extends ConsumerWidget {
       }
     }
     if (!context.mounted) return;
-    final title = ref
+    final title = scope
             .read(seerrDetailProvider(
                 (mediaType: request.mediaType, tmdbId: request.tmdbId)))
-            .asData
-            ?.value
-            .title ??
+            .value
+            ?.title ??
         (request.mediaType == 'tv' ? l.browseThisSeries : l.browseThisMovie);
     final arr = request.mediaType == 'tv' ? 'Sonarr' : 'Radarr';
     try {
@@ -1735,8 +1766,7 @@ class _RequestTile extends ConsumerWidget {
             await client.deleteMediaFile(request.mediaId!, is4k: request.is4k);
           }
       }
-      ref.invalidate(seerrRequestsProvider);
-      ref.invalidate(seerrRecentRequestsProvider);
+      changed();
       final done = switch (action) {
         'approve' => l.browseApprovedTitle(title),
         'decline' => l.browseDeclinedTitle(title),
@@ -1757,16 +1787,16 @@ class _RequestTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final r = request;
+    // `value` throughout: what was last known stands while it's read again
+    // (any saved setting does that), so the row and its buttons don't blink.
     final detail =
         ref.watch(seerrDetailProvider((mediaType: r.mediaType, tmdbId: r.tmdbId)))
-            .asData
-            ?.value;
-    final perms = ref.watch(seerrPermissionsProvider).asData?.value ?? 0;
+            .value;
+    final perms = ref.watch(seerrPermissionsProvider).value ?? 0;
     final canManage = seerrCan(perms, kSeerrManageRequests);
     final isAdmin = perms & kSeerrAdmin != 0;
     final profileNames =
-        ref.watch(seerrProfileNamesProvider(r.mediaType)).asData?.value ??
-            const {};
+        ref.watch(seerrProfileNamesProvider(r.mediaType)).value ?? const {};
 
     final title = detail?.title ??
         (r.mediaType == 'tv'
@@ -1775,6 +1805,17 @@ class _RequestTile extends ConsumerWidget {
     final (statusLabel, statusColor) = _status(context);
     final profileName =
         r.profileId != null ? profileNames[r.profileId] : null;
+    // Fathom's own Radarr or Sonarr, when it has the title: its page there,
+    // where the download is followed and fixed.
+    final arrKey = arrKeyOfSeerr(
+        mediaType: r.mediaType,
+        tmdbId: r.tmdbId,
+        tvdbId: detail?.tvdbId ?? r.tvdbId);
+    final arr =
+        arrKey == null ? null : ref.watch(arrMatchProvider(arrKey)).value;
+    final arrId = arr?.id;
+    final manageIn = arr == null ? '' : l.arrManageIn(arr.kind.appName);
+    void openArr() => arrOpenTitlePage(context, arr!.kind, arrId!);
 
     void openDetail() {
       if (detail == null) return;
@@ -1787,6 +1828,120 @@ class _RequestTile extends ConsumerWidget {
             backdropPath: detail.backdropPath,
             status: r.mediaStatus,
           ));
+    }
+
+    Widget fields() => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _fieldRow(theme, l, l.browseStatus,
+                pill: _pill(statusLabel, statusColor)),
+            if (r.requestedBy != null)
+              _fieldRow(theme, l, l.browseRequested,
+                  ago: _seerrAgo(l, r.createdAt),
+                  name: r.requestedBy!,
+                  avatar: _avatarUrl(ref, r.requestedByAvatar)),
+            if (r.modifiedBy != null)
+              _fieldRow(theme, l, l.browseModified,
+                  ago: _seerrAgo(l, r.updatedAt),
+                  name: r.modifiedBy!,
+                  avatar: _avatarUrl(ref, r.modifiedByAvatar)),
+            if (profileName != null)
+              _fieldRow(theme, l, l.browseProfile, value: profileName),
+            if (r.mediaType == 'tv' && r.seasons.isNotEmpty)
+              _fieldRow(theme, l, l.browseSeasons, value: r.seasons.join(', ')),
+          ],
+        );
+
+    final decide = r.isPending && canManage;
+    final retry = r.isFailed && canManage;
+    final canDelete = canManage || r.isPending;
+    final canRemove = isAdmin && r.mediaId != null && (r.mediaStatus ?? 0) >= 3;
+    final removeFrom =
+        l.browseRemoveFromService(r.mediaType == 'tv' ? 'Sonarr' : 'Radarr');
+
+    // A TV keeps the row it had, every action a button to move to.
+    if (!isTvDevice) {
+      // Everything the row does, by name: under its menu button, and on a
+      // right-click or a long press.
+      final menu = <ContextMenuAction>[
+        if (decide) ...[
+          ContextMenuAction(
+              icon: Icons.check_circle_outline_rounded,
+              label: l.browseApprove,
+              onTap: () => _act(context, ref, 'approve')),
+          ContextMenuAction(
+              icon: Icons.cancel_outlined,
+              label: l.browseDecline,
+              onTap: () => _act(context, ref, 'decline')),
+          ContextMenuAction(
+              icon: Icons.tune_rounded,
+              label: l.browseEditRequest,
+              onTap: () => _act(context, ref, 'edit')),
+        ],
+        if (retry)
+          ContextMenuAction(
+              icon: Icons.refresh_rounded,
+              label: l.commonRetry,
+              onTap: () => _act(context, ref, 'retry')),
+        if (arrId != null)
+          ContextMenuAction(icon: kManageIcon, label: manageIn, onTap: openArr),
+        if (canDelete)
+          ContextMenuAction(
+              icon: Icons.delete_outline_rounded,
+              label: l.browseDeleteRequest,
+              color: scheme.error,
+              onTap: () => _act(context, ref, 'delete')),
+        if (canRemove)
+          ContextMenuAction(
+              icon: Icons.delete_sweep_outlined,
+              label: removeFrom,
+              color: scheme.error,
+              onTap: () => _act(context, ref, 'remove')),
+      ];
+      // In the open, only what the row is waiting for: its answer. Without
+      // one to give, the way to the download in Sonarr or Radarr.
+      final answers = <Widget>[
+        if (decide) ...[
+          _AnswerButton(
+              icon: Icons.check_rounded,
+              label: l.browseApprove,
+              background: _approveColor,
+              foreground: _onApproveColor,
+              onTap: () => _act(context, ref, 'approve')),
+          _AnswerButton(
+              icon: Icons.close_rounded,
+              label: l.browseDecline,
+              background: scheme.errorContainer,
+              foreground: scheme.onErrorContainer,
+              onTap: () => _act(context, ref, 'decline')),
+        ] else if (retry)
+          _AnswerButton(
+              icon: Icons.refresh_rounded,
+              label: l.commonRetry,
+              background: scheme.primary,
+              foreground: scheme.onPrimary,
+              onTap: () => _act(context, ref, 'retry')),
+      ];
+      final manage = answers.isEmpty && arrId != null
+          ? _AnswerButton(
+              icon: kManageIcon,
+              label: manageIn,
+              background: scheme.secondaryContainer,
+              foreground: scheme.onSecondaryContainer,
+              onTap: openArr)
+          : null;
+      return _RequestTileCard(
+        title: title,
+        year: detail?.year,
+        posterUrl: detail?.posterUrl,
+        backdropUrl: detail?.backdropUrl,
+        onOpen: detail == null ? null : openDetail,
+        menu: menu,
+        answers: answers,
+        manage: manage,
+        fields: fields,
+      );
     }
 
     final actions = <Widget>[
@@ -1812,6 +1967,8 @@ class _RequestTile extends ConsumerWidget {
             label: l.commonRetry,
             color: scheme.primary,
             onTap: () => _act(context, ref, 'retry')),
+      if (arrId != null)
+        _RequestButton(icon: kManageIcon, label: manageIn, onTap: openArr),
       if (canManage || r.isPending)
         _RequestButton(
             icon: Icons.delete_outline_rounded,
@@ -1828,29 +1985,6 @@ class _RequestTile extends ConsumerWidget {
             color: scheme.error,
             onTap: () => _act(context, ref, 'remove')),
     ];
-
-    Widget fields() => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _fieldRow(theme, l, l.browseStatus,
-                pill: _pill(statusLabel, statusColor)),
-            if (r.requestedBy != null)
-              _fieldRow(theme, l, l.browseRequested,
-                  ago: _seerrAgo(l, r.createdAt),
-                  name: r.requestedBy!,
-                  avatar: _avatarUrl(ref, r.requestedByAvatar)),
-            if (r.modifiedBy != null)
-              _fieldRow(theme, l, l.browseModified,
-                  ago: _seerrAgo(l, r.updatedAt),
-                  name: r.modifiedBy!,
-                  avatar: _avatarUrl(ref, r.modifiedByAvatar)),
-            if (profileName != null)
-              _fieldRow(theme, l, l.browseProfile, value: profileName),
-            if (r.mediaType == 'tv' && r.seasons.isNotEmpty)
-              _fieldRow(theme, l, l.browseSeasons, value: r.seasons.join(', ')),
-          ],
-        );
 
     return LayoutBuilder(builder: (context, c) {
       final wide = c.maxWidth >= 860;
@@ -1926,7 +2060,7 @@ class _RequestTile extends ConsumerWidget {
                   ] else
                     Builder(builder: (btnContext) {
                       return IconButton(
-                        tooltip: AppLocalizations.of(context).commonMoreOptions,
+                        tooltip: AppLocalizations.of(context).commonMore,
                         icon: const Icon(Icons.more_vert_rounded),
                         onPressed: () {
                           final box =
@@ -1955,6 +2089,11 @@ class _RequestTile extends ConsumerWidget {
                                   icon: Icons.refresh_rounded,
                                   label: l.commonRetry,
                                   onTap: () => _act(context, ref, 'retry')),
+                            if (arrId != null)
+                              ContextMenuAction(
+                                  icon: kManageIcon,
+                                  label: manageIn,
+                                  onTap: openArr),
                             if (canManage || r.isPending)
                               ContextMenuAction(
                                   icon: Icons.delete_outline_rounded,
@@ -1991,8 +2130,8 @@ class _RequestTile extends ConsumerWidget {
         decoration:
             BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
         child: Text(label,
-            style: const TextStyle(
-                color: Colors.white,
+            style: TextStyle(
+                color: onStatus(color),
                 fontSize: 12,
                 fontWeight: FontWeight.w700)),
       );
@@ -2010,31 +2149,305 @@ class _RequestTile extends ConsumerWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          SizedBox(width: 78, child: Text(label, style: labelStyle)),
-          ?pill,
+          // The names line up whatever they hold, and one too long for
+          // its place (larger text, a longer language) is drawn smaller
+          // before it's broken in two.
+          SizedBox(
+            width: 78,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(label, maxLines: 1, style: labelStyle),
+            ),
+          ),
+          // The status is read whole: on the narrowest phone it's drawn
+          // smaller before it's cut short or runs off the card.
+          if (pill != null)
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: pill,
+              ),
+            ),
           if (value != null)
             Flexible(
                 child: Text(value,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall)),
-          if (name != null) ...[
-            if (ago != null && ago.isNotEmpty)
-              Text('${l.browseAgoBy(ago)} ',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-            SeerrAvatar(name: name, avatarUrl: avatar, radius: 8),
-            const SizedBox(width: 5),
+          // One line, so it gives way at its end however narrow the row
+          // or long the words: when, the face, then the name.
+          if (name != null)
             Flexible(
-              child: Text(name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(fontWeight: FontWeight.w600)),
+              child: Text.rich(
+                TextSpan(children: [
+                  if (ago != null && ago.isNotEmpty)
+                    TextSpan(
+                        text: '${l.browseAgoBy(ago)} ',
+                        style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant)),
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 5),
+                      child:
+                          SeerrAvatar(name: name, avatarUrl: avatar, radius: 8),
+                    ),
+                  ),
+                  TextSpan(
+                      text: name,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall,
+              ),
             ),
-          ],
         ],
       ),
+    );
+  }
+}
+
+/// Approve's green, and what's written on it.
+const _approveColor = Color(0xFF22C55E);
+const _onApproveColor = Color(0xFF052E16);
+
+/// A request as a card, away from a TV: the poster, what was asked and by
+/// whom, and the answer it waits for in the open. Everything else it does
+/// is under its menu. Pressing it opens the title.
+class _RequestTileCard extends StatelessWidget {
+  final String title;
+  final String? year;
+  final String? posterUrl;
+  final String? backdropUrl;
+  final VoidCallback? onOpen;
+  final List<ContextMenuAction> menu;
+
+  /// Approve and Decline, or Retry. Empty with no answer to give.
+  final List<Widget> answers;
+
+  /// Shown in their place where there's room, with no answer to give.
+  final Widget? manage;
+  final Widget Function() fields;
+
+  const _RequestTileCard({
+    required this.title,
+    required this.year,
+    required this.posterUrl,
+    required this.backdropUrl,
+    required this.onOpen,
+    required this.menu,
+    required this.answers,
+    required this.manage,
+    required this.fields,
+  });
+
+  /// Narrower than this (a phone), the answers go under the row.
+  static const compactBelow = 560.0;
+
+  /// From this width the fields have a column of their own.
+  static const wideFrom = 860.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final color = theme.cardTheme.color ?? scheme.surfaceContainer;
+    void openMenu(Offset at) =>
+        showContextMenu(context, at: at, title: title, actions: menu);
+    return LayoutBuilder(builder: (context, c) {
+      final compact = c.maxWidth < compactBelow;
+      final wide = c.maxWidth >= wideFrom;
+      final beside = [...answers, if (!compact) ?manage];
+      final heading = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (year != null)
+            Text(year!,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant)),
+          Text(title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          if (!wide) ...[
+            const SizedBox(height: 8),
+            fields(),
+          ],
+        ],
+      );
+      final body = Padding(
+        // The menu button brings its own space at the far end.
+        padding: EdgeInsetsDirectional.fromSTEB(
+            14, 14, menu.isEmpty ? 14 : 4, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: compact
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [
+                _RequestPoster(
+                    url: posterUrl, width: wide ? 72 : (compact ? 56 : 64)),
+                const SizedBox(width: 14),
+                Expanded(child: heading),
+                if (wide) ...[
+                  const SizedBox(width: 12),
+                  SizedBox(width: 250, child: fields()),
+                ],
+                if (!compact && beside.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  // As wide as the widest of them, one under the other.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 132),
+                    child: IntrinsicWidth(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (i, b) in beside.indexed) ...[
+                            if (i > 0) const SizedBox(height: 8),
+                            b,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if (menu.isNotEmpty)
+                  Builder(builder: (button) {
+                    return IconButton(
+                      tooltip: AppLocalizations.of(context).commonMore,
+                      icon: const Icon(Icons.more_vert_rounded),
+                      onPressed: () {
+                        final box = button.findRenderObject() as RenderBox?;
+                        openMenu(box == null
+                            ? Offset.zero
+                            : box.localToGlobal(box.size.center(Offset.zero)));
+                      },
+                    );
+                  }),
+              ],
+            ),
+            // On a phone the answers are a row of their own, each as wide
+            // as the other and easy to hit.
+            if (compact && answers.isNotEmpty)
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                    top: 12, end: menu.isEmpty ? 0 : 10),
+                child: Row(
+                  children: [
+                    for (final (i, b) in answers.indexed) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      Expanded(child: b),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+      final card = Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        color: color,
+        child: ArrCardWash(
+          color: color,
+          picture: backdropUrl == null
+              ? null
+              : (width) => CachedImage(
+                  url: backdropUrl!,
+                  cacheWidth: width,
+                  alignment: const Alignment(0, -0.4),
+                  placeholder: const SizedBox.shrink(),
+                  errorBuilder: (_) => const SizedBox.shrink(),
+                ),
+          // Its own ink, over the picture.
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(onTap: onOpen, child: body),
+          ),
+        ),
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+        child: menu.isEmpty
+            ? card
+            : GestureDetector(
+                onSecondaryTapUp: (d) => openMenu(d.globalPosition),
+                onLongPressStart: (d) => openMenu(d.globalPosition),
+                child: card,
+              ),
+      );
+    });
+  }
+}
+
+/// The poster in a request's card.
+class _RequestPoster extends StatelessWidget {
+  final String? url;
+  final double width;
+  const _RequestPoster({required this.url, required this.width});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final none = Container(
+      color: scheme.surfaceContainerHighest,
+      alignment: Alignment.center,
+      child: Icon(Icons.movie_rounded, color: scheme.onSurfaceVariant),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: width,
+        height: width * 1.5,
+        child: url == null
+            ? none
+            : CachedImage(
+                url: url!, cacheWidth: width, errorBuilder: (_) => none),
+      ),
+    );
+  }
+}
+
+/// An answer to a request, in the open on its card.
+class _AnswerButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color background;
+  final Color foreground;
+  final VoidCallback onTap;
+  const _AnswerButton({
+    required this.icon,
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+        backgroundColor: background,
+        foregroundColor: foreground,
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        textStyle: const TextStyle(
+            fontFamily: kAppFontFamily,
+            fontSize: 13,
+            fontWeight: FontWeight.w600),
+      ),
+      icon: Icon(icon, size: 18),
+      label: Text(label,
+          maxLines: 1, softWrap: false, overflow: TextOverflow.fade),
     );
   }
 }
@@ -2098,7 +2511,10 @@ class _RequestButton extends StatelessWidget {
           minimumSize: const Size.fromHeight(38),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           alignment: Alignment.center,
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+              fontFamily: kAppFontFamily,
+              fontSize: 13,
+              fontWeight: FontWeight.w600),
         ),
         icon: Icon(icon, size: 17),
         label: Text(label, maxLines: 1, softWrap: false),

@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../widgets/motion.dart';
 import 'route_observer.dart';
 
 import '../models/base_item.dart';
+import '../models/play_queue.dart';
 import '../models/server_connection.dart';
 import '../screens/accounts_screen.dart';
 import '../screens/admin_config_screens.dart';
 import '../screens/admin_screen.dart';
-import '../screens/detail_screen.dart';
+import 'item_page.dart';
 import '../screens/backup_screen.dart';
 import '../screens/diagnostics_screen.dart';
 import '../screens/discover_screen.dart';
@@ -40,7 +42,6 @@ import '../screens/youtube_screen.dart';
 import '../screens/youtube_watch_screen.dart';
 import '../screens/youtube_shorts_screen.dart';
 import '../models/youtube_video.dart';
-import '../screens/playlist_detail_screen.dart';
 import '../screens/playlists_screen.dart';
 import '../screens/preferences_screen.dart';
 import '../screens/profile_screen.dart';
@@ -53,6 +54,20 @@ import '../screens/seerr_detail_screen.dart';
 import '../screens/seerr_person_screen.dart';
 import '../screens/seerr_season_screen.dart';
 import '../screens/seerr_settings_screen.dart';
+import '../models/arr.dart';
+import '../screens/arr_activity_screens.dart';
+import '../screens/arr_add_screen.dart';
+import '../screens/arr_detail_screens.dart';
+import '../screens/arr_files_screen.dart';
+import '../screens/arr_import_screen.dart';
+import '../screens/arr_library_import_screen.dart';
+import '../screens/arr_collections_screen.dart';
+import '../screens/arr_releases_screen.dart';
+import '../screens/arr_screen.dart';
+import '../screens/arr_settings_screen.dart';
+import '../screens/bazarr_screen.dart';
+import '../screens/download_clients_screen.dart';
+import '../screens/prowlarr_screen.dart';
 import '../screens/updates_screen.dart';
 import '../models/seerr_result.dart';
 import '../screens/server_connect_screen.dart';
@@ -66,7 +81,19 @@ import '../screens/youtube_playlist_screen.dart';
 import '../screens/youtube_my_playlist_screen.dart';
 import '../state/preferences.dart';
 import '../state/session_controller.dart';
+import '../widgets/tv_focus.dart';
 import 'app_shell.dart';
+
+/// A page opened over another: on a TV it opens with the remote on its first
+/// stop under the header (see [TvPageLanding]). Without it the remote stays on
+/// the page underneath, unseen, and Select opens that row again. The shell
+/// lands only the sections it switches between. Elsewhere it's the page as it
+/// is.
+CustomTransitionPage<void> _landingPage(Widget child) =>
+    _fadePage(isTvDevice ? TvPageLanding(child: child) : child);
+
+/// A page of the Manage section: most are opened over another page.
+CustomTransitionPage<void> _managePage(Widget child) => _landingPage(child);
 
 CustomTransitionPage<void> _fadePage(Widget child, {LocalKey? key}) {
   return CustomTransitionPage<void>(
@@ -80,6 +107,11 @@ CustomTransitionPage<void> _fadePage(Widget child, {LocalKey? key}) {
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
+      // Reduced motion: the page fades in where it is, with no slide or
+      // shrink.
+      if (reduceMotion(context)) {
+        return FadeTransition(opacity: inCurve, child: child);
+      }
       // The outgoing page eases back slightly for a soft cross-fade of depth.
       final outCurve = CurvedAnimation(
         parent: secondary,
@@ -187,12 +219,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           // the old screen (same route path) and keeping the old video playing.
           final BaseItemDto item;
           final bool resume;
+          PlayQueue? queue;
           if (e is BaseItemDto) {
             item = e;
             resume = true;
           } else if (e is ({BaseItemDto item, bool resume})) {
             item = e.item;
             resume = e.resume;
+          } else if (e is PlayQueue) {
+            item = e.current;
+            resume = true;
+            queue = e;
           } else {
             // The route's `extra` was lost (e.g. an app-level remount rebuilt
             // this page from scratch — go_router doesn't retain `extra` across
@@ -210,8 +247,8 @@ final routerProvider = Provider<GoRouter>((ref) {
               ? isTvDevice
               : exoBackendActive(backend);
           final Widget screen = useExo
-              ? ExoPlayerScreen(item: item, resume: resume)
-              : PlayerScreen(item: item, resume: resume);
+              ? ExoPlayerScreen(item: item, resume: resume, queue: queue)
+              : PlayerScreen(item: item, resume: resume, queue: queue);
           return _fadePage(screen, key: ValueKey('player-${item.id}'));
         },
       ),
@@ -261,7 +298,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/youtube/channel',
         pageBuilder: (context, state) {
           final r = state.extra as ({String channelId, String? title});
-          return _fadePage(
+          return _landingPage(
               YoutubeChannelScreen(channelId: r.channelId, title: r.title));
         },
       ),
@@ -272,7 +309,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) {
           final r =
               state.extra as ({String playlistId, String? title, int? count});
-          return _fadePage(YoutubePlaylistScreen(
+          return _landingPage(YoutubePlaylistScreen(
               playlistId: r.playlistId,
               title: r.title,
               expectedCount: r.count));
@@ -305,7 +342,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/youtube/my-playlist',
-        pageBuilder: (context, state) => _fadePage(
+        pageBuilder: (context, state) => _landingPage(
             YoutubeMyPlaylistScreen(playlistId: state.extra as String)),
       ),
       GoRoute(
@@ -323,12 +360,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/item',
             pageBuilder: (context, state) =>
-                _fadePage(DetailScreen(item: state.extra as BaseItemDto)),
+                _landingPage(itemPage(state.extra as BaseItemDto)),
           ),
           GoRoute(
             path: '/library',
             pageBuilder: (context, state) =>
-                _fadePage(LibraryScreen(library: state.extra as BaseItemDto)),
+                _landingPage(LibraryScreen(library: state.extra as BaseItemDto)),
           ),
           GoRoute(
               path: '/search',
@@ -349,14 +386,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/program',
             pageBuilder: (context, state) =>
-                _fadePage(ProgramDetailScreen(args: state.extra as ProgramArgs)),
+                _landingPage(ProgramDetailScreen(args: state.extra as ProgramArgs)),
           ),
           GoRoute(
               path: '/settings',
-              pageBuilder: (_, _) => _fadePage(const SettingsScreen())),
+              pageBuilder: (_, _) => _landingPage(const SettingsScreen())),
           GoRoute(
             path: '/preferences',
-            pageBuilder: (context, state) => _fadePage(
+            pageBuilder: (context, state) => _landingPage(
                 PreferencesScreen(section: state.extra as String? ?? 'appearance')),
           ),
           GoRoute(
@@ -367,28 +404,28 @@ final routerProvider = Provider<GoRouter>((ref) {
               pageBuilder: (_, _) => _fadePage(const WatchlistScreen())),
           GoRoute(
               path: '/watchlist/wheel',
-              pageBuilder: (_, _) => _fadePage(const MovieWheelScreen())),
+              pageBuilder: (_, _) => _landingPage(const MovieWheelScreen())),
           GoRoute(
               path: '/home-layout',
-              pageBuilder: (_, _) => _fadePage(const HomeLayoutScreen())),
+              pageBuilder: (_, _) => _landingPage(const HomeLayoutScreen())),
           GoRoute(
               path: '/navigation-layout',
               pageBuilder: (_, _) =>
-                  _fadePage(const NavigationLayoutScreen())),
+                  _landingPage(const NavigationLayoutScreen())),
           GoRoute(
               path: '/shortcuts',
               pageBuilder: (_, _) =>
-                  _fadePage(const KeyboardShortcutsScreen())),
+                  _landingPage(const KeyboardShortcutsScreen())),
           GoRoute(
               path: '/support',
-              pageBuilder: (_, _) => _fadePage(const SupportScreen())),
+              pageBuilder: (_, _) => _landingPage(const SupportScreen())),
           GoRoute(
               path: '/genres',
               pageBuilder: (_, _) => _fadePage(const GenresScreen())),
           GoRoute(
             path: '/genre',
             pageBuilder: (context, state) =>
-                _fadePage(GenreItemsScreen(genre: state.extra as String)),
+                _landingPage(GenreItemsScreen(genre: state.extra as String)),
           ),
           GoRoute(
               path: '/studios',
@@ -400,137 +437,214 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/artist',
             pageBuilder: (context, state) {
               final a = state.extra as BaseItemDto;
-              return _fadePage(
+              return _landingPage(
                   ArtistAlbumsScreen(artistId: a.id, artistName: a.name));
             },
           ),
           GoRoute(
             path: '/studio',
             pageBuilder: (context, state) =>
-                _fadePage(StudioItemsScreen(studio: state.extra as String)),
+                _landingPage(StudioItemsScreen(studio: state.extra as String)),
           ),
           GoRoute(
               path: '/playlists',
               pageBuilder: (_, _) => _fadePage(const PlaylistsScreen())),
           GoRoute(
             path: '/playlist',
-            pageBuilder: (context, state) => _fadePage(
-                PlaylistDetailScreen(playlist: state.extra as BaseItemDto)),
+            pageBuilder: (context, state) =>
+                _landingPage(itemPage(state.extra as BaseItemDto)),
           ),
           GoRoute(
             path: '/person',
             pageBuilder: (context, state) =>
-                _fadePage(PersonScreen(person: state.extra as Person)),
+                _landingPage(PersonScreen(person: state.extra as Person)),
           ),
           GoRoute(
               path: '/admin',
-              pageBuilder: (_, _) => _fadePage(const AdminScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminScreen())),
           GoRoute(
             path: '/admin/user',
             pageBuilder: (context, state) =>
-                _fadePage(UserEditScreen(userId: state.extra as String)),
+                _landingPage(UserEditScreen(userId: state.extra as String)),
           ),
           GoRoute(
               path: '/admin/general',
-              pageBuilder: (_, _) => _fadePage(const AdminGeneralScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminGeneralScreen())),
           GoRoute(
               path: '/admin/playback',
-              pageBuilder: (_, _) => _fadePage(const AdminPlaybackScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminPlaybackScreen())),
           GoRoute(
               path: '/admin/branding',
-              pageBuilder: (_, _) => _fadePage(const AdminBrandingScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminBrandingScreen())),
           GoRoute(
               path: '/admin/network',
-              pageBuilder: (_, _) => _fadePage(const AdminNetworkScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminNetworkScreen())),
           GoRoute(
               path: '/admin/apikeys',
-              pageBuilder: (_, _) => _fadePage(const AdminApiKeysScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminApiKeysScreen())),
           GoRoute(
               path: '/admin/backups',
-              pageBuilder: (_, _) => _fadePage(const AdminBackupsScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminBackupsScreen())),
           GoRoute(
               path: '/admin/logs',
-              pageBuilder: (_, _) => _fadePage(const AdminLogsScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminLogsScreen())),
           GoRoute(
             path: '/admin/logs/view',
             pageBuilder: (context, state) =>
-                _fadePage(AdminLogViewScreen(name: state.extra as String)),
+                _landingPage(AdminLogViewScreen(name: state.extra as String)),
           ),
           GoRoute(
               path: '/admin/system',
-              pageBuilder: (_, _) => _fadePage(const AdminSystemScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminSystemScreen())),
           GoRoute(
               path: '/admin/users',
-              pageBuilder: (_, _) => _fadePage(const AdminUsersScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminUsersScreen())),
           GoRoute(
               path: '/admin/libraries',
-              pageBuilder: (_, _) => _fadePage(const AdminLibrariesScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminLibrariesScreen())),
           GoRoute(
               path: '/admin/tasks',
-              pageBuilder: (_, _) => _fadePage(const AdminTasksScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminTasksScreen())),
           GoRoute(
               path: '/admin/sessions',
-              pageBuilder: (_, _) => _fadePage(const AdminSessionsScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminSessionsScreen())),
           GoRoute(
               path: '/admin/activity',
-              pageBuilder: (_, _) => _fadePage(const AdminActivityScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminActivityScreen())),
           GoRoute(
               path: '/admin/plugins',
-              pageBuilder: (_, _) => _fadePage(const AdminPluginsScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminPluginsScreen())),
           GoRoute(
             path: '/admin/plugins/installed',
-            pageBuilder: (context, state) => _fadePage(AdminInstalledPluginScreen(
+            pageBuilder: (context, state) => _landingPage(AdminInstalledPluginScreen(
                 plugin: state.extra as Map<String, dynamic>)),
           ),
           GoRoute(
             path: '/admin/plugins/package',
-            pageBuilder: (context, state) => _fadePage(
+            pageBuilder: (context, state) => _landingPage(
                 AdminPackageScreen(package: state.extra as Map<String, dynamic>)),
           ),
           GoRoute(
               path: '/admin/devices',
-              pageBuilder: (_, _) => _fadePage(const AdminDevicesScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminDevicesScreen())),
           GoRoute(
               path: '/admin/livetv',
-              pageBuilder: (_, _) => _fadePage(const AdminLiveTvScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminLiveTvScreen())),
           GoRoute(
               path: '/admin/dvr',
-              pageBuilder: (_, _) => _fadePage(const AdminDvrScreen())),
+              pageBuilder: (_, _) => _landingPage(const AdminDvrScreen())),
           GoRoute(
               path: '/accounts',
-              pageBuilder: (_, _) => _fadePage(const AccountsScreen())),
+              pageBuilder: (_, _) => _landingPage(const AccountsScreen())),
           GoRoute(
               path: '/profile',
-              pageBuilder: (_, _) => _fadePage(const ProfileScreen())),
+              pageBuilder: (_, _) => _landingPage(const ProfileScreen())),
           GoRoute(
               path: '/downloads',
               pageBuilder: (_, _) => _fadePage(const DownloadsScreen())),
           GoRoute(
               path: '/downloads/detail',
-              pageBuilder: (context, state) => _fadePage(
+              pageBuilder: (context, state) => _landingPage(
                   DownloadDetailScreen(itemKey: state.extra as String))),
           GoRoute(
               path: '/notifications',
-              pageBuilder: (_, _) => _fadePage(const NotificationsScreen())),
+              pageBuilder: (_, _) => _landingPage(const NotificationsScreen())),
+          // ?tab=search opens on Search, for a title Search didn't find on the
+          // server.
           GoRoute(
               path: '/discover',
-              pageBuilder: (_, _) => _fadePage(const DiscoverScreen())),
+              pageBuilder: (_, state) => _fadePage(DiscoverScreen(
+                  initialTab:
+                      state.uri.queryParameters['tab'] == 'search' ? 1 : 0))),
           GoRoute(
               path: '/seerr-settings',
-              pageBuilder: (_, _) => _fadePage(const SeerrSettingsScreen())),
+              pageBuilder: (_, _) => _landingPage(const SeerrSettingsScreen())),
+          GoRoute(
+              path: '/arr',
+              pageBuilder: (_, state) => _managePage(
+                  ArrScreen(tab: state.uri.queryParameters['tab']))),
+          GoRoute(
+              path: '/arr-settings',
+              pageBuilder: (_, _) => _managePage(const ArrSettingsScreen())),
+          GoRoute(
+              path: '/connections/:app',
+              pageBuilder: (_, state) => _landingPage(ConnectionScreen(
+                  ConnApp.values.asNameMap()[state.pathParameters['app']] ??
+                      ConnApp.mdblist))),
+          GoRoute(
+              path: '/arr/movie/:id',
+              pageBuilder: (_, state) => _managePage(ArrMovieScreen(
+                  id: int.tryParse(state.pathParameters['id'] ?? '') ?? 0))),
+          GoRoute(
+              path: '/arr/add',
+              pageBuilder: (_, state) => _managePage(ArrAddScreen(
+                  term: state.uri.queryParameters['term']))),
+          GoRoute(
+              path: '/arr/add/:kind',
+              pageBuilder: (_, state) => _managePage(ArrAddScreen(
+                  kind: switch (state.pathParameters['kind']) {
+                    'series' => ArrKind.sonarr,
+                    'artist' => ArrKind.lidarr,
+                    _ => ArrKind.radarr,
+                  },
+                  term: state.uri.queryParameters['term'],
+                  folder: state.uri.queryParameters['folder']))),
+          GoRoute(
+              path: '/arr/collections',
+              pageBuilder: (_, _) => _managePage(const ArrCollectionsScreen())),
+          GoRoute(
+              path: '/arr/indexers',
+              pageBuilder: (_, _) => _managePage(const ProwlarrScreen())),
+          GoRoute(
+              path: '/arr/subtitles',
+              pageBuilder: (_, _) => _managePage(const BazarrScreen())),
+          GoRoute(
+              path: '/arr/clients',
+              pageBuilder: (_, _) => _managePage(const DownloadClientsScreen())),
+          GoRoute(
+              path: '/arr/health',
+              pageBuilder: (_, _) => _managePage(const ArrHealthScreen())),
+          GoRoute(
+              path: '/arr/releases',
+              pageBuilder: (_, state) => _managePage(ArrReleasesScreen(
+                  target: ArrReleaseTarget.fromQuery(
+                      state.uri.queryParameters)))),
+          GoRoute(
+              path: '/arr/library-import',
+              pageBuilder: (_, state) => _managePage(ArrLibraryImportScreen(
+                  kind: state.uri.queryParameters['app'] == 'radarr'
+                      ? ArrKind.radarr
+                      : ArrKind.sonarr))),
+          GoRoute(
+              path: '/arr/import',
+              pageBuilder: (_, state) => _managePage(ArrImportScreen(
+                  target: ArrImportTarget.fromQuery(
+                      state.uri.queryParameters)))),
+          GoRoute(
+              path: '/arr/series/:id/files',
+              pageBuilder: (_, state) => _managePage(ArrSeriesFilesScreen(
+                  id: int.tryParse(state.pathParameters['id'] ?? '') ?? 0))),
+          GoRoute(
+              path: '/arr/series/:id',
+              pageBuilder: (_, state) => _managePage(ArrSeriesScreen(
+                  id: int.tryParse(state.pathParameters['id'] ?? '') ?? 0))),
+          GoRoute(
+              path: '/arr/artist/:id',
+              pageBuilder: (_, state) => _managePage(ArrArtistScreen(
+                  id: int.tryParse(state.pathParameters['id'] ?? '') ?? 0))),
           GoRoute(
               path: '/updates',
-              pageBuilder: (_, _) => _fadePage(const UpdatesScreen())),
+              pageBuilder: (_, _) => _landingPage(const UpdatesScreen())),
           GoRoute(
               path: '/diagnostics',
-              pageBuilder: (_, _) => _fadePage(const DiagnosticsScreen())),
+              pageBuilder: (_, _) => _landingPage(const DiagnosticsScreen())),
           GoRoute(
               path: '/backup',
-              pageBuilder: (_, _) => _fadePage(const BackupScreen())),
+              pageBuilder: (_, _) => _landingPage(const BackupScreen())),
           GoRoute(
             path: '/seerr-detail',
             pageBuilder: (context, state) =>
-                _fadePage(SeerrDetailScreen(result: state.extra as SeerrResult)),
+                _landingPage(SeerrDetailScreen(result: state.extra as SeerrResult)),
           ),
           // Deep link to a title by id, used by notifications (which can't carry
           // a SeerrResult object). The detail screen fills in the real data.
@@ -539,7 +653,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) {
               final type = state.pathParameters['type'] == 'tv' ? 'tv' : 'movie';
               final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
-              return _fadePage(SeerrDetailScreen(
+              return _landingPage(SeerrDetailScreen(
                   result: SeerrResult(tmdbId: id, mediaType: type, title: '')));
             },
           ),
@@ -547,13 +661,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/seerr-category',
             pageBuilder: (context, state) {
               final e = state.extra as ({String key, String title});
-              return _fadePage(
+              return _landingPage(
                   SeerrCategoryScreen(categoryKey: e.key, title: e.title));
             },
           ),
           GoRoute(
             path: '/seerr-person',
-            pageBuilder: (context, state) => _fadePage(
+            pageBuilder: (context, state) => _landingPage(
                 SeerrPersonScreen(personId: state.extra as int)),
           ),
           GoRoute(
@@ -564,13 +678,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 List<SeerrCast> cast,
                 List<SeerrCrew> crew
               });
-              return _fadePage(SeerrCreditsScreen(
+              return _landingPage(SeerrCreditsScreen(
                   title: e.title, cast: e.cast, crew: e.crew));
             },
           ),
           GoRoute(
             path: '/seerr-collection',
-            pageBuilder: (context, state) => _fadePage(
+            pageBuilder: (context, state) => _landingPage(
                 SeerrCollectionScreen(collectionId: state.extra as int)),
           ),
           GoRoute(
@@ -578,7 +692,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) {
               final e = state.extra
                   as ({int tvId, int seasonNumber, String seasonName});
-              return _fadePage(SeerrSeasonScreen(
+              return _landingPage(SeerrSeasonScreen(
                   tvId: e.tvId,
                   seasonNumber: e.seasonNumber,
                   seasonName: e.seasonName));
@@ -589,7 +703,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) {
               final e = state.extra
                   as ({String mediaType, int genreId, String title});
-              return _fadePage(SeerrGenreScreen(
+              return _landingPage(SeerrGenreScreen(
                   mediaType: e.mediaType,
                   genreId: e.genreId,
                   title: e.title));
@@ -600,17 +714,17 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) {
               final e =
                   state.extra as ({String kind, int id, String title});
-              return _fadePage(SeerrCompanyScreen(
+              return _landingPage(SeerrCompanyScreen(
                   kind: e.kind, id: e.id, title: e.title));
             },
           ),
           GoRoute(
               path: '/seerr-layout',
               pageBuilder: (_, _) =>
-                  _fadePage(const SeerrDiscoverLayoutScreen())),
+                  _landingPage(const SeerrDiscoverLayoutScreen())),
           GoRoute(
               path: '/syncplay',
-              pageBuilder: (_, _) => _fadePage(const SyncPlayScreen())),
+              pageBuilder: (_, _) => _landingPage(const SyncPlayScreen())),
         ],
       ),
     ],

@@ -5,15 +5,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../widgets/media_keys.dart';
+import '../widgets/motion.dart';
+import '../api/error_text.dart';
 import '../api/jellyfin_client.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../models/base_item.dart';
+import '../models/play_queue.dart';
+import '../widgets/video_system_ui.dart';
 import '../models/media_segment.dart';
 import '../models/session.dart';
 import '../services/live_streams.dart';
 import '../services/tv_mode.dart';
 import '../state/cast.dart';
+import '../state/audio_player.dart';
 import '../state/library_providers.dart';
+import '../state/playlist_run.dart';
 import '../state/preferences.dart';
 import '../state/providers.dart';
 import '../state/session_controller.dart';
@@ -26,11 +33,14 @@ import '../widgets/player_prompts.dart';
 import '../widgets/exo_stats_panel.dart';
 import '../widgets/glass.dart';
 import '../widgets/exo_video.dart';
+import '../widgets/boost_dialogue_tile.dart';
 import '../widgets/live_info_panel.dart';
 import '../widgets/live_record_button.dart';
 import '../state/sleep_timer.dart';
 import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/app_spinner.dart';
+import '../services/system_pip_controls.dart';
+import '../services/subtitle_labels.dart';
 
 /// Whether the native Media3 ExoPlayer backend should handle playback, given the
 /// user's `playerBackend` preference. Android only.
@@ -53,7 +63,12 @@ bool exoBackendActive(String backendPref) {
 class ExoPlayerScreen extends ConsumerStatefulWidget {
   final BaseItemDto item;
   final bool resume;
-  const ExoPlayerScreen({super.key, required this.item, this.resume = true});
+
+  /// A playlist's videos to go on through, this one among them. Null for a
+  /// title played on its own.
+  final PlayQueue? queue;
+  const ExoPlayerScreen(
+      {super.key, required this.item, this.resume = true, this.queue});
 
   @override
   ConsumerState<ExoPlayerScreen> createState() => _ExoPlayerScreenState();
@@ -79,10 +94,24 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
   Timer? _hideTimer;
   Timer? _reportTimer;
   StreamSubscription<String>? _errSub;
+  StreamSubscription<void>? _noAudioSub;
   IconData? _flashIcon;
   Timer? _flashTimer;
   double _speed = 1.0;
   int _bitrate = 0; // 0 = Auto
+  // Set once playback has fallen back to a server transcode, so a second
+  // failure shows the error instead of looping.
+  bool _triedTranscode = false;
+  // How the fallback asked for the stream, so a quality change keeps it: the
+  // audio track to convert (video copied), or null for a full transcode.
+  int? _fallbackAudioIndex;
+  // Whether the first load was told to play (a SyncPlay follower starts
+  // paused), and whether playback has really got going since. A failure
+  // after that (a dropped connection an hour in) shows the error rather than
+  // quietly switching to a transcode, as on the desktop player.
+  bool _loadPlay = true;
+  bool _playbackStarted = false;
+  bool _retrying = false;
   bool _statsOpen = false;
   // Media Segments (Skip Intro / Skip Credits). Empty until fetched; the active
   // segment drives the on-screen skip button. _autoSkipped dedups a segment we
@@ -185,12 +214,14 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
   @override
   void initState() {
     super.initState();
-    _errSub = _controller.errors.listen((e) {
-      if (mounted) setState(() => _error = e);
-    });
+    _errSub = _controller.errors.listen(_onPlaybackError);
+    _noAudioSub = _controller.noPlayableAudio.listen((_) => _onNoPlayableAudio());
     _controller.state.addListener(_onState);
     _controller.textTracks.addListener(_onTracks);
     _controller.audioTracks.addListener(_onTracks);
+    // Boost Dialogue: held by the controller until the view attaches, and
+    // followed as the setting changes (see build).
+    _controller.setBoostDialogue(ref.read(boostDialogueProvider));
     // Sleep timer: fade out and pause. ExoPlayer's volume is its own 0-1 gain
     // (never the remembered app volume), so it simply goes back to full.
     _unregisterSleep =
@@ -240,10 +271,33 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
       return null;
     });
     _pipChannel.invokeMethod('setActive', true);
+    SystemPipControls.claimPip(this);
+    // The PiP window's own buttons (same skips as the on-screen ones).
+    // Labels need the localizations, which aren't readable in initState.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final l = AppLocalizations.of(context);
+      SystemPipControls.bind(
+        owner: this,
+        playing: _controller.state.value.playing,
+        onPlay: () async => _safePlay(),
+        onPause: () async => _safePause(),
+        onSeekBy: _seekBy,
+        backSeconds: 10,
+        forwardSeconds: 30,
+        playLabel: l.commonPlay,
+        pauseLabel: l.commonPause,
+        backLabel: l.playerSeekBack(10),
+        forwardLabel: l.playerSeekForward(30),
+      );
+    });
   }
 
   void _disableSystemPip() {
     if (!isAndroidPlatform || isTvDevice) return;
+    SystemPipControls.unbind(this);
+    // The next episode's screen already took PiP over: leave it on.
+    if (!SystemPipControls.releasePip(this)) return;
     _pipChannel.invokeMethod('setActive', false);
     _pipChannel.setMethodCallHandler(null);
   }
@@ -253,8 +307,13 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
   // already fixed-landscape fullscreen, so this stays off there (zero TV change).
   bool get _managesOrientation => isAndroidPlatform && !isTvDevice;
 
+  // The app's theme, noted while building: it's needed on the way out, when
+  // looking it up is no longer allowed.
+  bool _lightTheme = false;
+
   void _enterImmersiveLandscape() {
     if (!_managesOrientation) return;
+    VideoSystemUi.take(this);
     SystemChrome.setPreferredOrientations(const [
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
@@ -264,8 +323,10 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
 
   void _restoreSystemUi() {
     if (!_managesOrientation) return;
-    SystemChrome.setPreferredOrientations(const []);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    // A newer player (Next, Previous, a playlist going on) has video mode
+    // now: leave the screen as that one set it.
+    if (!VideoSystemUi.giveBack(this)) return;
+    VideoSystemUi.restoreBars(lightTheme: _lightTheme);
   }
 
   void _focusPlay() {
@@ -293,12 +354,115 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     });
   }
 
+  /// The server's description of the file's audio and subtitle tracks, to
+  /// name them in the menus as the other player does ("English (DTS 5.1)")
+  /// rather than by the bare language code the file carries ("und").
+  List<AudioStream> _serverAudio = const [];
+  List<SubtitleStream> _serverSubtitles = const [];
+
+  Future<void> _loadTrackNames(JellyfinClient client, Session session) async {
+    if (widget.item.audioStreams.isNotEmpty ||
+        widget.item.subtitleStreams.isNotEmpty) {
+      _serverAudio = widget.item.audioStreams;
+      _serverSubtitles = widget.item.subtitleStreams;
+      return;
+    }
+    try {
+      final fresh = await client
+          .getItem(
+            baseUrl: session.baseUrl,
+            userId: session.userId,
+            token: session.accessToken,
+            itemId: widget.item.id,
+          )
+          .timeout(const Duration(seconds: 5));
+      if (!mounted) return;
+      setState(() {
+        _serverAudio = fresh.audioStreams;
+        _serverSubtitles = fresh.subtitleStreams;
+      });
+    } catch (_) {
+      // The tracks keep the names the file gives them.
+    }
+  }
+
+  /// The text subtitle files the server keeps beside the video. They aren't
+  /// in the stream, so the player is handed them as extra tracks, after the
+  /// file's own. Picture ones (a .sup) are left out: the player can't read
+  /// them from a separate file.
+  List<SubtitleStream> get _externalSubtitles => [
+        for (final s in _serverSubtitles)
+          if (s.isExternal && s.isTextSubtitleStream) s
+      ];
+  List<ExoSubtitleFile> _subtitleFiles = const [];
+  // The server tracks behind [_subtitleFiles], in the same order: a file in
+  // a format the player can't read is left out of both.
+  List<SubtitleStream> _loadedExternals = const [];
+
+  List<ExoSubtitleFile> _externalSubtitleFiles(
+      JellyfinClient client, Session session) {
+    final l = AppLocalizations.of(context);
+    final files = <ExoSubtitleFile>[];
+    final streams = <SubtitleStream>[];
+    for (final s in _externalSubtitles) {
+      final f = exoSubtitleFile(
+        client.subtitleUrl(
+          baseUrl: session.baseUrl,
+          token: session.accessToken,
+          itemId: widget.item.id,
+          index: s.index,
+          deliveryUrl: s.deliveryUrl,
+          codec: s.codec,
+        ),
+        language: s.language,
+        label: serverSubtitleLabel(l, s),
+        forced: s.isForced,
+      );
+      if (f == null) continue;
+      files.add(f);
+      streams.add(s);
+    }
+    _loadedExternals = streams;
+    return files;
+  }
+
+  /// The menu's names for [tracks]: the server's, when it lists the same
+  /// number of them (a transcode can hand the player a different set, and a
+  /// wrong name is worse than a plain one); otherwise the file's own label,
+  /// its language by name, or "Track 2". Repeats are numbered.
+  List<String> _trackNames(AppLocalizations l, List<ExoTrack> tracks,
+      {required bool subtitle}) {
+    // The file's own tracks, then the files beside it in the order they were
+    // handed to the player.
+    final inFile = subtitle
+        ? [
+            for (final s in _serverSubtitles)
+              if (!s.isExternal) s,
+            ..._loadedExternals,
+          ]
+        : const <SubtitleStream>[];
+    final names = <String>[
+      for (var i = 0; i < tracks.length; i++)
+        if (!subtitle && _serverAudio.length == tracks.length)
+          serverAudioLabel(l, _serverAudio[i])
+        else if (subtitle && inFile.length == tracks.length)
+          serverSubtitleLabel(l, inFile[i])
+        else
+          plainTrackName(l, tracks[i].label, tracks[i].language, i),
+    ];
+    return numberRepeats(names);
+  }
+
   Future<void> _start() async {
     final session = ref.read(sessionControllerProvider).asData?.value;
     if (session == null) return;
     _session = session;
     final client = ref.read(jellyfinClientProvider);
     _client = client; // for dispose()
+    // The track names (and the subtitle files beside the video) are fetched
+    // alongside the stream; the files have to be known before it loads.
+    final trackNames =
+        _isLive ? Future<void>.value() : _loadTrackNames(client, session);
     try {
       // Live TV opens a tuner (which must be handed back on exit) and never
       // resumes or reports progress; VOD opens a normal stream and does both.
@@ -337,11 +501,14 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
         }
         return;
       }
+      // What audio plays here can change with a receiver switched on.
+      await detectPlayableAudio();
       final url = await client.openVideoStream(
         baseUrl: session.baseUrl,
         userId: session.userId,
         token: session.accessToken,
         itemId: widget.item.id,
+        exoPlayer: true,
       );
       // Resume ticks are 100ns units; ExoPlayer wants milliseconds.
       final resumeMs = widget.resume
@@ -358,13 +525,21 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
       if (syncing && syncSession.groupStartPosition > Duration.zero) {
         startAt = syncSession.groupStartPosition;
       }
+      // Don't let background music play under the video.
+      if (ref.read(audioControllerProvider).hasTrack) {
+        await ref.read(audioPlayerProvider).pause();
+      }
       // Wait for the platform view to bind its channel, then load.
       await _waitForAttach();
+      await trackNames;
       if (!mounted) return;
+      _subtitleFiles = _externalSubtitleFiles(client, session);
       // The initial seek to startAt isn't a user action; don't let it broadcast.
       if (inGroupVod) _suppressGroup();
       _lastPos = startAt;
-      await _controller.load(url, start: startAt, play: !syncing);
+      _loadPlay = !syncing;
+      await _controller.load(url,
+          subtitles: _subtitleFiles, start: startAt, play: !syncing);
       _started = true;
       unawaited(client.reportPlaybackStart(
         baseUrl: session.baseUrl,
@@ -398,8 +573,18 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
         if (mounted) _segments = segs;
       }));
       unawaited(_loadTrickplay(client, session));
-      // Load sibling episodes for the previous/next buttons.
-      if (widget.item.isEpisode &&
+      // From a playlist, Previous and Next (and Up Next) step through the
+      // playlist instead of the show.
+      final queue = widget.queue;
+      if (queue != null) {
+        if (mounted) {
+          setState(() {
+            _episodes = queue.items;
+            _epIndex = queue.index;
+          });
+        }
+      } else if (widget.item.isEpisode &&
+          // Sibling episodes, for the previous/next buttons.
           (widget.item.seriesId?.isNotEmpty ?? false)) {
         try {
           final eps = await client.getEpisodes(
@@ -417,7 +602,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
         } catch (_) {}
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = errorText(e));
     }
   }
 
@@ -451,8 +636,18 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
 
   void _goEpisode(int i) {
     if (i < 0 || i >= _episodes.length) return;
+    final queue = widget.queue;
+    // A song in a playlist: over to the music player, which comes back here
+    // for the video after its songs.
+    if (queue != null && queue.items[i].isAudio) {
+      unawaited(ref.read(playlistRunProvider).playSongs(queue.at(i)));
+      Navigator.of(context).maybePop();
+      return;
+    }
     context.pushReplacement('/player',
-        extra: (item: _episodes[i], resume: false));
+        extra: queue != null
+            ? queue.at(i)
+            : (item: _episodes[i], resume: false));
   }
 
   // Chromecast (phone/tablet). Resolves what to hand the chosen target: a
@@ -508,6 +703,75 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     } catch (_) {}
   }
 
+  /// A file the device can't decode (a 10-bit video on an 8-bit decoder, a
+  /// resolution past the decoder's limit) fails in the player. Like the desktop
+  /// player, retry once through a server transcode from the same spot before
+  /// showing the error. Live channels are already the server's own stream.
+  /// The file's audio can't be played here (the server direct-played it
+  /// anyway, which Jellyfin does when no audio track is flagged default).
+  /// The converted stream fixes that; if even that has none, the video plays
+  /// on rather than being covered by an error.
+  void _onNoPlayableAudio() {
+    final s = _session;
+    if (!mounted || _isLive || _triedTranscode || s == null) return;
+    _triedTranscode = true;
+    // Only the audio needs converting: ask for the default track by number,
+    // so the video is copied rather than re-encoded.
+    final audio = _serverAudio;
+    _fallbackAudioIndex = audio.isEmpty
+        ? null
+        : audio.firstWhere((a) => a.isDefault, orElse: () => audio.first).index;
+    unawaited(_retryWithTranscode(
+        s, AppLocalizations.of(context).playerVideoUnplayable));
+  }
+
+  void _onPlaybackError(String message) {
+    if (!mounted) return;
+    // The stream being replaced can still fail on its way out.
+    if (_retrying) return;
+    final s = _session;
+    if (!_isLive && !_triedTranscode && !_playbackStarted && s != null) {
+      _triedTranscode = true;
+      _fallbackAudioIndex = null;
+      unawaited(_retryWithTranscode(s, message));
+      return;
+    }
+    setState(() =>
+        _error = AppLocalizations.of(context).playerPlaybackFailed(message));
+  }
+
+  Future<void> _retryWithTranscode(Session s, String firstError) async {
+    final pos = _controller.state.value.position;
+    final start = pos > Duration.zero ? pos : _lastPos;
+    _retrying = true;
+    try {
+      final url = await ref.read(jellyfinClientProvider).openVideoStream(
+            baseUrl: s.baseUrl,
+            userId: s.userId,
+            token: s.accessToken,
+            itemId: widget.item.id,
+            forceTranscode: _fallbackAudioIndex == null,
+            remuxAudioIndex: _fallbackAudioIndex,
+            maxBitrate: _bitrate > 0 ? _bitrate : null,
+            exoPlayer: true,
+          );
+      if (!mounted) return;
+      // Resuming at the same spot isn't a group seek, and a follower still
+      // waits for the group to start.
+      if (_inGroup) _suppressGroup();
+      await _controller.load(url,
+          subtitles: _subtitleFiles, start: start, play: _loadPlay);
+      if (mounted && _error != null) setState(() => _error = null);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error =
+            AppLocalizations.of(context).playerPlaybackFailed(firstError));
+      }
+    } finally {
+      _retrying = false;
+    }
+  }
+
   Future<void> _reloadAtBitrate(int bitrate) async {
     final s = _session;
     if (s == null) return;
@@ -519,9 +783,14 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
             userId: s.userId,
             token: s.accessToken,
             itemId: widget.item.id,
+            // Once the device has failed on the file, stay on the fallback.
+            forceTranscode: _triedTranscode && _fallbackAudioIndex == null,
+            remuxAudioIndex: _triedTranscode ? _fallbackAudioIndex : null,
             maxBitrate: bitrate > 0 ? bitrate : null,
+            exoPlayer: true,
           );
-      await _controller.load(url, start: pos, play: true);
+      await _controller.load(url,
+          subtitles: _subtitleFiles, start: pos, play: true);
     } catch (_) {}
   }
 
@@ -719,12 +988,27 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
   void _onState() {
     if (!mounted) return;
     final s = _controller.state.value;
+    if (s.playing && !s.buffering && !_retrying) _playbackStarted = true;
+    SystemPipControls.update(owner: this, playing: s.playing);
     // A live broadcast never "ends"; only VOD auto-closes on completion.
     if (s.ended && _started && !_isLive) {
       _started = false;
       // Closing is also the stop the sleep timer wanted, if it was set to
       // the end of this one.
-      ref.read(sleepTimerProvider.notifier).consumeEndOfItem();
+      final stop = ref.read(sleepTimerProvider.notifier).consumeEndOfItem();
+      // A playlist goes on to its next video, with the same setting that
+      // lets a show go on to its next episode.
+      final prefs = ref.read(preferencesProvider).asData?.value;
+      if (!stop &&
+          widget.queue != null &&
+          prefs?.autoplayNext == true &&
+          !_advancingNext &&
+          _epIndex >= 0 &&
+          _epIndex + 1 < _episodes.length) {
+        _advancingNext = true;
+        _goEpisode(_epIndex + 1);
+        return;
+      }
       Navigator.of(context).maybePop();
       return;
     }
@@ -751,6 +1035,8 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     // and !_groupSuppress; the initial-load flips and applied commands are out).
     if (s.playing != _wasPlaying) {
       _wasPlaying = s.playing;
+      // Tell the server right away, not at the next ten-second report.
+      if (_started) _reportProgress();
       if (s.playing && _syncCue == 'sync') _clearSyncCue();
       if (_started && !_groupSuppress && _inGroup) {
         final session = ref.read(syncPlaySessionProvider);
@@ -949,7 +1235,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     }
     // Credits of an episode with a next episode → the Up Next prompt takes over
     // (its action goes to the NEXT episode); the Skip Credits pill is suppressed.
-    final hasNext = widget.item.isEpisode &&
+    final hasNext = (widget.item.isEpisode || widget.queue != null) &&
         _epIndex >= 0 &&
         _epIndex + 1 < _episodes.length;
     final inCredits = active != null && active.isCredits && hasNext;
@@ -1129,7 +1415,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     if (tag == null) return null;
     final id = item.primaryImageTag != null ? item.id : widget.item.id;
     return '${session.baseUrl}/Items/$id/Images/Primary'
-        '?api_key=${session.accessToken}&maxHeight=300&tag=$tag';
+        '?ApiKey=${session.accessToken}&maxHeight=300&tag=$tag';
   }
 
   void _reportProgress() {
@@ -1140,6 +1426,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
           token: s.accessToken,
           itemId: widget.item.id,
           positionTicks: _controller.state.value.position.inMilliseconds * 10000,
+          isPaused: !_controller.state.value.playing,
         );
   }
 
@@ -1199,8 +1486,21 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
       }
       return KeyEventResult.ignored; // pop
     }
-    if (k == LogicalKeyboardKey.mediaPlayPause) {
-      _togglePlay();
+    // The remote's own Play, Pause, Rewind, Fast Forward, Next and Previous.
+    if (handleMediaKey(
+      k,
+      playing: _controller.state.value.playing,
+      held: event is KeyRepeatEvent,
+      canSeek: !_isLive,
+      toggle: _togglePlay,
+      back: () => _seekBy(-10),
+      forward: () => _seekBy(30),
+      next: !_isLive && _epIndex >= 0 && _epIndex < _episodes.length - 1
+          ? () => _goEpisode(_epIndex + 1)
+          : null,
+      previous:
+          !_isLive && _epIndex > 0 ? () => _goEpisode(_epIndex - 1) : null,
+    )) {
       return KeyEventResult.handled;
     }
     // The Skip button lives outside the auto-hiding chrome, so handle it before
@@ -1316,6 +1616,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
         subtitle ? _controller.textTracks.value : _controller.audioTracks.value;
     final scheme = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context);
+    final names = _trackNames(l, tracks, subtitle: subtitle);
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: scheme.surfaceContainerHigh,
@@ -1331,6 +1632,14 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
                       .titleMedium
                       ?.copyWith(fontWeight: FontWeight.w700)),
             ),
+            if (!subtitle) ...[
+              ValueListenableBuilder<ExoState>(
+                valueListenable: _controller.state,
+                builder: (_, s, _) =>
+                    BoostDialogueTile(unavailable: s.audioEncoded),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+            ],
             if (subtitle)
               ListTile(
                 autofocus: tracks.every((t) => !t.selected),
@@ -1343,10 +1652,10 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
                   Navigator.of(ctx).pop();
                 },
               ),
-            for (final t in tracks)
+            for (final (i, t) in tracks.indexed)
               ListTile(
                 autofocus: t.selected,
-                title: Text(t.label.isEmpty ? t.language : t.label),
+                title: Text(names[i]),
                 trailing: t.selected
                     ? Icon(Icons.check_rounded, color: scheme.primary)
                     : null,
@@ -1394,6 +1703,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     _reportTimer?.cancel();
     _flashTimer?.cancel();
     _errSub?.cancel();
+    _noAudioSub?.cancel();
     for (final f in [
       _fSeek,
       _fPlay,
@@ -1457,8 +1767,10 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _lightTheme = Theme.of(context).brightness == Brightness.light;
     // Follow SyncPlay commands from the group (play/pause/seek).
     ref.listen(syncCommandProvider, (_, next) => _applySyncCommand(next));
+    ref.listen(boostDialogueProvider, (_, on) => _controller.setBoostDialogue(on));
     // Hand off to a Chromecast: while a session is connected, local playback
     // stays paused (no double audio); on cast end, resume locally where the
     // receiver left off. Mirrors the media_kit player.
@@ -2037,6 +2349,12 @@ class _SyncCueOverlayState extends State<_SyncCueOverlay>
   void dispose() {
     _pulse.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    stillIfReduced(context, _pulse, at: 1);
   }
 
   @override

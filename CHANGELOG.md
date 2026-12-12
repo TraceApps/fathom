@@ -1,5 +1,82 @@
 # Changelog
 
+## 1.0.0
+
+Fathom 1.0. The big new part is **Manage**: Sonarr, Radarr and Lidarr, with Prowlarr, Bazarr, qBittorrent and SABnzbd beside them, run from inside Fathom on every platform, Android TV included. Android TV is finished and no longer experimental, downloads carry on in the background on Android and show how far along they are everywhere, Boost Dialogue makes speech easier to hear, and the whole app had a design pass so it looks and works the same on every screen.
+
+> **Upgrade note.** Fathom is now from TraceApps: the project lives at github.com/TraceApps/fathom and the docs at traceapps.github.io/fathom, and the old addresses redirect. The Android app is signed with the TraceApps key and updates over your current Fathom as usual, keeping your sign-ins, settings and downloads. Settings' integrations moved to **Settings > Connections**.
+
+### Added
+
+- **Manage: Sonarr, Radarr and Lidarr in Fathom.** Connect them under **Settings > Connections** and a **Manage** section appears with four tabs. **Library** has your movies, shows and artists with their seasons, albums, episodes, tracks and files. **Calendar** shows what's coming, with a month view where there's room. **Activity** has the queue (with progress, time left and the app's own explanation for anything stuck), history, the blocklist and Seerr requests. **Wanted** lists what's missing or below its quality cutoff.
+- **Everything you'd do on the apps' own pages.** Search automatically or interactively (every release your indexers offer, with the app's verdict and why a release was rejected), add titles, monitor with the apps' own options, edit, rename, delete, and pick several titles to change together. There's also **Manual Import** for downloads the app won't import by itself, **Import Library** for folders already on disk, Radarr's collections, and **Grab Now**, **Change Category** and **Ignore Download** on queued downloads. **Add** finds movies and shows together, starts on your saved defaults, and uses a folder that's already on disk instead of downloading a second copy.
+- **Prowlarr, Bazarr and download clients.** Prowlarr's indexers, with tests, stats, sync and a search across all of them. Bazarr's missing subtitles, history and providers. qBittorrent and SABnzbd, with speeds, free space, every download to pause, resume or remove, speed limits, and **Add Download** for a magnet link, a .torrent or an NZB link.
+- **More than one server of an app**, such as a 4K Radarr beside the usual one, with **Use This One** to switch.
+- **Manage notifications.** **Downloaded**, **Download Failed** (and why), **Grabbed** and **Health Problems** from every server you've saved, with no server in between: in the bell, as system notifications on a computer, and on Android while Fathom is closed (at most every 15 minutes).
+- **Shortcuts from your Jellyfin library.** A movie, show or artist's menu has **Manage in Radarr**, **Sonarr** or **Lidarr**, or **Add to** one, and searches start right there. A title Jellyfin already has gets **Watch** as its main button in Manage. Home can show **Downloading Now** and **Coming This Week** rows.
+- **Health at a glance.** Each app's version and what its own health check found, with a badge counting warnings and errors, and **Activity** turns orange when a download needs help or an app can't be reached.
+- **Boost Dialogue.** Quiet speech comes up and loud scenes come down, for late nights and small speakers, with a ceiling so nothing clips. Turn it on under **Settings > Audio & Subtitles** or from the **Audio** menu in any video player, YouTube included. It works on Linux, Windows, and Android with either video engine, and says so when the audio goes to your receiver untouched.
+- **Download progress.** Jellyfin and YouTube downloads show their percentage, size and time left on the Downloads tabs, and download buttons say **Downloading 45%**. On Android the notification shows the percentage, and an album, season or series shares one notification. On Windows the taskbar button fills as downloads go, and on Linux the dock icon does where the dock shows progress (KDE Plasma, Ubuntu's dock, Dash to Dock, Plank).
+- **YouTube picture-in-picture on Android.** Leaving Fathom while a YouTube video is open floats it into the system's picture-in-picture window, with back, Play/Pause and forward buttons, as movies and shows already did.
+- **YouTube recovers by itself.** If the sound stops, the picture freezes, or the connection drops (moving from Wi-Fi to mobile data, say), Fathom picks the video up again from the same spot instead of skipping to the next one.
+- **Playlists play straight through.** **Play** goes through the whole list, **Shuffle** mixes it, tapping an item plays on from there, and Previous, Next, Up Next and your media controls step through it. A playlist that mixes songs and videos hands over between the music and video players. Playlists can be renamed.
+- **Favorites and search cover everything.** Favorites lists every kind of thing you've favorited, with a chip for each kind, and search finds songs and people too. With Seerr connected, a search that finds nothing on your server offers **Search in Discover**.
+- **Windows system notifications**, as on Linux: update notices, Manage events and Seerr request updates show while Fathom is in the background.
+- **Android TV subtitle files.** Subtitle files stored next to a video on your server show in the subtitle menu on Android TV, and in the ExoPlayer player on phones.
+- **Android TV media buttons and keyboards.** The remote's Play, Pause, Rewind, Fast Forward, Next and Previous buttons work in every player. A keyboard plugged into the TV types into the on-screen keyboard, and one key switches to the TV's own keyboard, which a phone's remote app types into. **Move Up** and **Move Down** reorder Home rows, the side menu and playlists.
+- **Library tools.** Inside a Jellyfin library: a search box for that library, **Select** in the toolbar, pull to refresh (F5 on a computer), **Ascending** and **Descending** in Sort, and **Clear Filters** when nothing matches.
+- **Backups include your YouTube library**: subscriptions, feed groups, and the playlists you made or saved. A restore only adds what's missing.
+- **Settings search finds everything**, including Home's rows, keyboard shortcut actions, SponsorBlock categories and the Manage notifications, and offers only what exists on this device.
+- **Settings is on the side menu**, and **Browse** and **Downloads** have places of their own there.
+
+### Changed
+
+- **Android TV is finished** and no longer experimental. Manage, Settings, menus, text fields and every page work with a remote, and the remote always shows where it is. Videos the TV can't decode (10-bit HDR on an 8-bit decoder, DTS with no receiver, WMV and other file types) are converted by the server, and when only the audio is the problem, only the audio is converted.
+- **Downloads carry on in the background on Android**, Jellyfin and YouTube alike, with Fathom closed or the phone locked, and pick up again after Fathom was closed. A failed download has **Retry**, and one whose connection dropped carries on from where it stopped.
+- **Connections** is one screen for Seerr, MDBList, the Manage apps and the download clients, each with its address, version and **Connected**, **Can't connect** or **Needs API key**. **Save & Test** tries a connection before saving it and says why when it can't connect. A new connection starts on the computer your other apps are on, at that app's usual port, so often only the key is left to paste.
+- **One look everywhere.** One toolbar for every library, one bar while picking several titles, the same **More** menu, errors and loading on every page, and a page that fails to load says why in plain words with **Retry**. In a wide window, a title opens in a pane beside the list, and Settings, Administration and Downloads keep to a centered column. Deleting, removing and signing out ask first.
+- **Readable in the light theme.** Status colors are deeper, the Home banner's words read clearly, and the buttons over a title's artwork sit on a dark disc so they read on any picture.
+- **Favorites, Watchlist and Playlists have one job each.** The Watchlist is for movies and shows (on an episode, the button reads **Add Show to Watchlist**), and Jellyfin's Playlists folder isn't listed again under Libraries.
+- **Seerr's section is called Discover**, and follows your Seerr server's **Hide Available**, **Hide Already Requested** and **Hide Blocklisted** settings. When Seerr refuses something, Fathom shows Seerr's own reason, and **Request As** lists every user on larger servers.
+- **Playing on a touchscreen.** A tap on a playing video brings the controls up, and a tap with them showing plays or pauses. **Autoplay Next Episode** is now **Autoplay Next** and covers playlists.
+- **YouTube seeks faster.** Fathom asks YouTube for video in 10 MB pieces, which it sends at full speed, so jumping past what has loaded starts playing again in about a second.
+- **Fathom tells your server what it's running on.** Your Jellyfin dashboard showed every Fathom as Linux 0.1.0; it now shows the real device kind and version after you sign in again.
+- **Settings that belong to one device stay on it** in a backup: download folders, **Force TV Mode**, **Diagnostic Logging** and where the mini player sits.
+- **The Windows download includes a current libmpv and ffmpeg 9.1.** The libmpv replaces media_kit's trimmed 2023 build, with newer decoders and fixes for everything that plays. The download is about 22 MB larger.
+- **Pop Out is only on a computer**, where it opens the video in its own window.
+- **Translations are open to everyone on Weblate**, and messages from Jellyfin, Seerr, the Manage apps and the download clients can be translated too.
+- **Updated what Fathom is built with**: Flutter 3.47.2 to 3.47.9; on Android, Media3 (ExoPlayer) 1.4.1 to 1.11.1, Google Cast 21.5.0 to 23.0.0, MediaRouter 1.6.0 to 1.9.0, FFmpegKit 2.5.2 to 3.0.0, Gradle 9.1.0 to 9.9.3, the Android Gradle Plugin 9.0.1 to 9.5.3, Kotlin 2.3.20 to 2.5.0 and compile SDK 36 to 37; on Windows, ffmpeg 9.0.2 to 9.1 and libmpv from media_kit's 2023 build to the 2026-11-11 mpv build; and background_downloader 9.6.1 to 9.7.1, cached_network_image 4.0.0 to 4.1.1, dbus 0.7.15 to 0.8.1, file_picker 12.3.0 to 13.4.1, flutter_cache_manager 3.4.2 to 3.5.0, flutter_local_notifications 22.3.0 to 23.0.4, flutter_riverpod 3.4.3 to 3.5.0, flutter_secure_storage 11.1.1 to 11.2.0, flutter_svg 2.3.0 to 2.5.1, go_router 18.0.1 to 18.1.5, and smaller updates to crypto, package_info_plus, screen_brightness, share_plus, speech_to_text and url_launcher. workmanager 0.10.10 is new, for Manage notifications while Fathom is closed.
+
+### Fixed
+
+- **Jellyfin 12**: casting, subtitles, artwork in system media controls and SyncPlay were refused under Jellyfin 12's default settings. They work again.
+- **Android**: reopening Fathom after leaving with Back could crash.
+- **Android**: the picture-in-picture window's buttons controlled the music player instead of the video, and after pausing from the window its button kept showing Pause.
+- **Android**: pressing a key on a hardware keyboard drew a green border around the whole screen that stayed.
+- **Adding a show to the Watchlist** added every episode of it (Jellyfin 10.10 and later) or nothing (10.8). A Watchlist already full of a show's episodes shows the show once.
+- **YouTube**: after skipping ahead, the sound could drop and stay gone for half a minute or more. A video that failed to load in fullscreen left a black screen with the error hidden.
+- **Music**: **Retry** on a failed track did nothing, and a favorite song opened as a movie.
+- **Movie Night Wheel**: playing a show that won did nothing. It starts at the show's Next Up episode.
+- **When a Jellyfin sign-in ends**, Fathom asks you to sign in again instead of showing empty pages. Back online, Home reloads by itself within seconds.
+- **Settings**: one unreadable setting no longer resets the rest, and quick changes are saved in order.
+- **Posters** whose download was cut short stayed blank for up to three weeks. They're fetched again.
+- **Backups**: one unreadable entry could make every YouTube subscription vanish, a backup with one of a server's two addresses cleared the other, and a damaged backup could leave the app unusable. Values out of range are brought back into range, and a bad entry is skipped without leaving a restore half done.
+- **Updates**: **Every Launch** checks could be skipped when settings loaded slowly, and why an update failed was replaced by a general message.
+- **Administration**: the trickplay settings showed wrong and saving them changed nothing, and Scheduled Tasks stayed on "Running".
+- **Playlists**: a playlist holding a title twice showed one copy blank and removing one removed both.
+- **Radio**: search no longer tries two Radio Browser servers that have shut down.
+- **Smaller fixes**: a show whose name has its year in it showed the year twice, ExoPlayer named audio tracks "und", **Next** or **Previous** dropped the player out of landscape, the status bar's icons turned white on a pale page after a video, and links in update notes showed as code.
+- The **Nix flake** builds again, and the README and documentation were checked against the app for 1.0, with real screenshots.
+
+### Security
+
+- **Backups and saved keys.** Restoring a backup could send a sign-in or an API key to an address the backup named. A restore now keeps each key to the server it was given for. API keys for the Manage apps are never included in a backup.
+- **Diagnostics.** A diagnostics report no longer contains sign-in tokens, API keys, passwords or server names, and YouTube stream links in it are cut down to the server name.
+- **Linux keyring.** When the system keyring isn't answering, Fathom asks twice before storing secrets in a plain file, and says so on screen.
+- **Seerr**: the connection test accepted any API key. It now checks the key.
+- **qBittorrent**: a refused sign-in isn't retried, so Fathom can't get you banned.
+- **Dependencies**: no open security advisories against Fathom's 179 Dart packages (checked against the OSV database on 2026-12-12) and no open Dependabot alerts. The Windows build's ffmpeg (9.1) and libmpv are current, and weekly checks keep them so.
+
 ## 0.13.1
 
 ### Added

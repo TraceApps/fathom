@@ -9,6 +9,8 @@ import 'package:go_router/go_router.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../widgets/motion.dart';
+import '../api/error_text.dart';
 import '../widgets/app_snack.dart';
 import '../widgets/player_controls.dart';
 import '../widgets/sleep_timer_sheet.dart';
@@ -17,6 +19,8 @@ import '../api/jellyfin_client.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../routing/app_shell.dart';
 import '../models/base_item.dart';
+import '../models/play_queue.dart';
+import '../widgets/video_system_ui.dart';
 import '../state/admin_providers.dart';
 import '../models/media_segment.dart';
 import '../models/remote_subtitle.dart';
@@ -37,6 +41,7 @@ import '../state/downloads.dart';
 import '../state/preferences.dart';
 import '../state/sleep_timer.dart';
 import '../state/library_providers.dart';
+import '../state/playlist_run.dart';
 import '../state/pip_controller.dart';
 import '../state/providers.dart';
 import '../state/session_controller.dart';
@@ -47,6 +52,9 @@ import '../widgets/live_record_button.dart';
 import '../widgets/live_info_panel.dart';
 import '../services/live_players.dart';
 import '../services/live_streams.dart';
+import '../services/boost_dialogue.dart';
+import '../widgets/boost_dialogue_tile.dart';
+import '../services/system_pip_controls.dart';
 
 /// Full-screen libmpv-backed player. Direct-streams the original file (mpv
 /// handles the codecs), resumes from the saved position, and reports progress
@@ -54,7 +62,12 @@ import '../services/live_streams.dart';
 class PlayerScreen extends ConsumerStatefulWidget {
   final BaseItemDto item;
   final bool resume; // false = play from the beginning
-  const PlayerScreen({super.key, required this.item, this.resume = true});
+
+  /// A playlist's videos to go on through, this one among them. Null for a
+  /// title played on its own.
+  final PlayQueue? queue;
+  const PlayerScreen(
+      {super.key, required this.item, this.resume = true, this.queue});
 
   @override
   ConsumerState<PlayerScreen> createState() => _PlayerScreenState();
@@ -261,12 +274,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     // screen size, which isn't readable yet from initState, and asking
     // unconditionally made a tablet or unfolded foldable rotate and then
     // rotate back as the first build withdrew it. build() decides the lock.
+    VideoSystemUi.take(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
   // Whether the landscape lock is currently asked for, so a fold/unfold only
   // talks to the platform when the answer actually changes.
   bool? _landscapeLocked;
+
+  // The app's theme, noted while building: it's needed on the way out, when
+  // looking it up is no longer allowed.
+  bool _lightTheme = false;
 
   /// Android 12 and later IGNORE an orientation request from a resizable app on
   /// a large screen, and offer the user a manual rotate button instead: asking
@@ -278,6 +296,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   void _lockLandscape(bool want) {
     if (!_isMobile || _landscapeLocked == want) return;
     _landscapeLocked = want;
+    VideoSystemUi.take(this);
     SystemChrome.setPreferredOrientations(want
         ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
         : const []);
@@ -286,10 +305,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   void _restoreSystemUi() {
     if (!_isMobile) return;
     _landscapeLocked = null;
-    // Empty list = no lock (restore whatever the app allowed before), and bring
-    // the status/nav bars back edge-to-edge.
-    SystemChrome.setPreferredOrientations(const []);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    // A newer player (Next, Previous, a playlist going on) has video mode
+    // now: leave the screen as that one set it.
+    if (!VideoSystemUi.giveBack(this)) return;
+    // No lock (restore whatever the app allowed before), and bring the
+    // status/nav bars back edge-to-edge, with icons for the app's theme.
+    VideoSystemUi.restoreBars(lightTheme: _lightTheme);
   }
 
   /// Pause the video on audio interruptions the way any media app should: a
@@ -336,10 +357,34 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       }
     });
     _pipChannel.invokeMethod('setActive', true);
+    SystemPipControls.claimPip(this);
+    // The PiP window's own buttons (not on TV, where PiP stays the
+    // system's). Labels need the localizations, unreadable in initState.
+    if (isTvDevice) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final l = AppLocalizations.of(context);
+      SystemPipControls.bind(
+        owner: this,
+        playing: _player.state.playing,
+        onPlay: () => _player.play(),
+        onPause: () => _player.pause(),
+        onSeekBy: _seekBy,
+        backSeconds: _kSeekBack,
+        forwardSeconds: _kSeekForward,
+        playLabel: l.commonPlay,
+        pauseLabel: l.commonPause,
+        backLabel: l.playerSeekBack(_kSeekBack),
+        forwardLabel: l.playerSeekForward(_kSeekForward),
+      );
+    });
   }
 
   void _disableSystemPip() {
     if (!Platform.isAndroid) return;
+    SystemPipControls.unbind(this);
+    // The next episode's screen already took PiP over: leave it on.
+    if (!SystemPipControls.releasePip(this)) return;
     _pipChannel.invokeMethod('setActive', false);
     _pipChannel.setMethodCallHandler(null);
   }
@@ -407,6 +452,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     syncSession.notifyPlayerOpened();
     // Volume is shared and remembered across every player.
     _volume.attach();
+    // Boost Dialogue: applied now (a reclaimed player may carry the old
+    // choice) and again whenever the setting changes (see build).
+    unawaited(setMpvBoostDialogue(_player, ref.read(boostDialogueProvider)));
     _unregisterSleep = ref
         .read(sleepTimerProvider.notifier)
         .register((fade) => fadeOutAndPause(_player, fade));
@@ -418,10 +466,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _errorSub = _player.stream.error.listen((e) {
       if (!mounted) return;
       _maybeFallbackOrError(
-          AppLocalizations.of(context).playerPlaybackError(e.toString()));
+          AppLocalizations.of(context).playerPlaybackError(errorText(e)));
     });
     _playingSub = _player.stream.playing.listen((playing) {
+      // Tell the server right away, not at the next ten-second report.
+      unawaited(_reportProgress());
       _mediaSession?.updatePlayback(playing: playing, token: _sessionToken);
+      SystemPipControls.update(owner: this, playing: playing);
       if (playing && !_isPlaying) {
         _isPlaying = true;
         _loadTimer?.cancel();
@@ -597,7 +648,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (tag == null) return null;
     final id = item.primaryImageTag != null ? item.id : widget.item.id;
     return '${session.baseUrl}/Items/$id/Images/Primary'
-        '?api_key=${session.accessToken}&maxHeight=300&tag=$tag';
+        '?ApiKey=${session.accessToken}&maxHeight=300&tag=$tag';
   }
 
   /// Re-establish the bits [_start] set up, for a player taken back from the
@@ -881,7 +932,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     } on JellyfinException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      if (mounted) setState(() => _error = l.playerPlaybackFailed('$e'));
+      if (mounted) setState(() => _error = l.playerPlaybackFailed(errorText(e)));
     }
   }
 
@@ -972,7 +1023,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       await _openAt(url, pos);
       _appliedTracks = false;
     } catch (e) {
-      if (mounted) setState(() => _error = l.playerQualityChangeFailed('$e'));
+      if (mounted) setState(() => _error = l.playerQualityChangeFailed(errorText(e)));
     }
   }
 
@@ -1126,10 +1177,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// Also records [at] as the last position seen, so arriving there isn't read
   /// as a jump and broadcast to a SyncPlay group as somebody's seek, however
   /// long the open takes.
-  Future<void> _openAt(String url, Duration at, {bool play = true}) {
+  Future<void> _openAt(String url, Duration at, {bool play = true}) async {
     _lastPos = at;
     _loadedExternalSubtitle = false;
     _fileSubtitleTracks = const [];
+    // Android: on Boost Dialogue's audio session before anything plays.
+    await mpvBoostReady(_player);
     return _player.open(Media(url, start: at > Duration.zero ? at : null),
         play: play);
   }
@@ -1185,7 +1238,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         }
       });
     } catch (e) {
-      if (mounted) setState(() => _error = l.playerPlaybackFailed('$e'));
+      if (mounted) setState(() => _error = l.playerPlaybackFailed(errorText(e)));
     }
   }
 
@@ -1251,7 +1304,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     // you at black instead of advancing. The Up Next prompt is the sole credits
     // affordance here (the Skip Credits pill is kept only for movies and the
     // last episode, where seek-to-end is the right behaviour).
-    final hasNext = widget.item.isEpisode &&
+    final hasNext = (widget.item.isEpisode || widget.queue != null) &&
         _epIndex >= 0 &&
         _epIndex + 1 < _episodes.length;
     final inCredits = active != null && active.isCredits && hasNext;
@@ -1324,6 +1377,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// once on open for an episode; leaves the buttons hidden for anything else.
   Future<void> _loadSiblingEpisodes() async {
     final item = widget.item;
+    // From a playlist, Previous and Next (and Up Next, and the OS media
+    // controls) step through the playlist instead of the show.
+    final queue = widget.queue;
+    if (queue != null) {
+      setState(() {
+        _episodes = queue.items;
+        _epIndex = queue.index;
+      });
+      _beginMediaSession();
+      return;
+    }
     if (!item.isEpisode || (item.seriesId?.isEmpty ?? true)) return;
     final s = _session, c = _client;
     if (s == null || c == null) return;
@@ -1374,14 +1438,35 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (index < 0 || index >= _episodes.length) return;
     await _exitFullscreenIfNeeded();
     if (!mounted) return;
-    context.pushReplacement('/player', extra: _episodes[index]);
+    final queue = widget.queue;
+    // A song in a playlist: over to the music player, which comes back here
+    // for the video after its songs.
+    if (queue != null && queue.items[index].isAudio) {
+      unawaited(ref.read(playlistRunProvider).playSongs(queue.at(index)));
+      Navigator.of(context).maybePop();
+      return;
+    }
+    context.pushReplacement('/player',
+        extra: queue != null ? queue.at(index) : _episodes[index]);
   }
 
   Future<void> _onCompleted() async {
     if (!mounted || _deactivated) return;
     // The sleep timer is set to stop at the end of this one.
     if (ref.read(sleepTimerProvider.notifier).consumeEndOfItem()) return;
-    if (widget.item.isLiveChannel || !widget.item.isEpisode) return;
+    if (widget.item.isLiveChannel) return;
+    // A playlist goes on to its next video, with the same setting that
+    // lets a show go on to its next episode.
+    if (widget.queue != null) {
+      final prefs = ref.read(preferencesProvider).asData?.value;
+      if (prefs?.autoplayNext != true || _advancingNext) return;
+      if (_epIndex >= 0 && _epIndex + 1 < _episodes.length) {
+        _advancingNext = true;
+        await _playEpisodeAt(_epIndex + 1);
+      }
+      return;
+    }
+    if (!widget.item.isEpisode) return;
     final seriesId = widget.item.seriesId;
     if (seriesId == null) return;
     final prefs = ref.read(preferencesProvider).asData?.value;
@@ -1469,6 +1554,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
             token: session.accessToken,
             itemId: widget.item.id,
             positionTicks: _positionTicks,
+            isPaused: !_player.state.playing,
           );
     } catch (_) {}
   }
@@ -1757,6 +1843,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   Widget build(BuildContext context) {
     // Follow SyncPlay commands from the group (experimental, best-effort).
     ref.listen(syncCommandProvider, (_, next) => _applySyncCommand(next));
+    ref.listen(boostDialogueProvider,
+        (_, on) => unawaited(setMpvBoostDialogue(_player, on)));
     // Hand off to a Chromecast: while a cast session is connected, local
     // playback stays paused so audio isn't coming from both the phone and the
     // cast target. Fires on connect, and (via the post-frame guard below) also
@@ -1827,6 +1915,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     // the picture. Only on a phone-sized foldable; everywhere else (and when
     // the device reports no fold, which happens even on one that has one) this
     // is false and the layout is exactly as it was.
+    _lightTheme = Theme.of(context).brightness == Brightness.light;
     final fold = FoldInfo.of(context);
     final tabletop = _isMobile && !_inPip && (fold?.isTabletop ?? false);
     // Folding changes the screen size under the player, so the lock is decided
@@ -2573,7 +2662,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     }
   }
 
-  Future<void> _showAudioMenu() {
+  Future<void> _showAudioMenu() async {
+    final encoded = await mpvAudioEncoded(_player);
+    final supported = await mpvBoostSupported();
+    if (!mounted) return;
     final l = AppLocalizations.of(context);
     // Named from the server where the two lists line up: it knows the format
     // and channel layout, and that one of them is a commentary, where the
@@ -2594,6 +2686,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       isSelected: (i) => tracks[i].id == current,
       label: (i) => labels[i],
       onSelect: (i) => _player.setAudioTrack(tracks[i]),
+      header: BoostDialogueTile(unavailable: encoded, unsupported: !supported),
     );
   }
 
@@ -2681,6 +2774,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     required String Function(T) label,
     required void Function(T) onSelect,
     IconData? Function(T)? actionIcon,
+    Widget? header,
   }) async {
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -2703,6 +2797,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               child: ListView(
                 shrinkWrap: true,
                 children: [
+                  if (header != null) ...[
+                    header,
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                  ],
                   for (final o in options) ...[
                     if (actionIcon?.call(o) != null)
                       const Divider(height: 1, indent: 16, endIndent: 16),
@@ -2848,6 +2946,12 @@ class _RecPillState extends State<_RecPill>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    stillIfReduced(context, _c);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -2905,6 +3009,12 @@ class _SyncCueOverlayState extends State<_SyncCueOverlay>
   void dispose() {
     _pulse.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    stillIfReduced(context, _pulse, at: 1);
   }
 
   @override

@@ -43,7 +43,11 @@ class NotificationsController extends AsyncNotifier<List<AppNotif>> {
   }
 
   Future<void> add(AppNotif n) async {
-    final list = <AppNotif>[n, ...(state.asData?.value ?? const [])];
+    // Still loading (just started, or reading again after the background
+    // check told some): wait for it, or what's stored would be replaced by
+    // this one alone.
+    final current = await future;
+    final list = <AppNotif>[n, ...current];
     if (list.length > _max) list.removeRange(_max, list.length);
     await _persist(list);
   }
@@ -103,8 +107,15 @@ Future<void> pushAppNotification(
         routeExtra: routeExtra,
       ));
   if (osNotify) {
-    await AppNotifications.show(title, body);
-    return;
+    final mobile = Platform.isAndroid || Platform.isIOS;
+    // On a computer the System Notifications switch still decides; with it
+    // off, this falls back to the in-app snackbar below like any event.
+    if (mobile ||
+        (ref.read(preferencesProvider).asData?.value.desktopNotifications ??
+            true)) {
+      await AppNotifications.show(title, body);
+      return;
+    }
   }
   // Opt-in per event: post a real system notification on mobile too (updates
   // use this), so it stays in the tray and is visible outside the app, rather
@@ -135,10 +146,11 @@ Future<void> pushAppNotification(
 }
 
 SnackKind _snackKindFor(AppNotifKind kind) => switch (kind) {
-      AppNotifKind.seerrDeclined => SnackKind.error,
+      AppNotifKind.seerrDeclined || AppNotifKind.arrFailed => SnackKind.error,
       AppNotifKind.seerrApproved ||
       AppNotifKind.seerrAvailable ||
-      AppNotifKind.downloadComplete =>
+      AppNotifKind.downloadComplete ||
+      AppNotifKind.arrImported =>
         SnackKind.success,
       _ => SnackKind.info,
     };

@@ -7,16 +7,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../api/error_text.dart';
+import '../api/mdblist_client.dart';
+import '../state/arr_providers.dart';
 import '../state/interface_scale.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../services/shared_files.dart';
 import '../services/image_cache.dart';
 import '../services/tv_mode.dart';
 import '../state/preferences.dart';
+import '../widgets/page_width.dart';
 import '../widgets/app_dropdown.dart';
 import '../widgets/score_pills.dart';
 import '../widgets/tv_focus.dart';
-import '../widgets/tv_keyboard.dart';
 import '../widgets/ui_common.dart';
 import '../state/youtube_providers.dart';
 import '../services/youtube_download.dart';
@@ -24,6 +27,7 @@ import '../services/sponsorblock.dart';
 import '../services/track_languages.dart';
 import '../widgets/app_snack.dart';
 import '../widgets/app_spinner.dart';
+import '../widgets/error_view.dart';
 
 // One list, shared with the player's online subtitle search (track_languages),
 // so the same codes and the same order appear everywhere.
@@ -60,6 +64,31 @@ const _accentColors = [
   0xFF90A4AE, // slate
 ];
 
+/// An accent color's name, for a screen reader (it read out a hex code).
+String _accentName(AppLocalizations l, int argb) => switch (argb) {
+      0xFF6C8CFF => l.accentIndigo,
+      0xFF7C4DFF => l.accentDeepPurple,
+      0xFFB388FF => l.accentLilac,
+      0xFF448AFF => l.accentBlue,
+      0xFF00B0FF => l.accentSky,
+      0xFF26C6DA => l.accentCyan,
+      0xFF00BFA5 => l.accentTeal,
+      0xFF1DE9B6 => l.accentAqua,
+      0xFF00C853 => l.accentGreen,
+      0xFF66BB6A => l.accentLightGreen,
+      0xFFC6FF00 => l.accentLime,
+      0xFFFFD600 => l.accentYellow,
+      0xFFFFB300 => l.accentAmber,
+      0xFFFF7043 => l.accentDeepOrange,
+      0xFFFF5252 => l.accentRed,
+      0xFFEC407A => l.accentPink,
+      0xFFF06292 => l.accentRose,
+      0xFFD500F9 => l.accentMagenta,
+      0xFF8D6E63 => l.accentBrown,
+      0xFF90A4AE => l.accentSlate,
+      _ => l.prefsAccentColor,
+    };
+
 Map<int, String> _bitrates(AppLocalizations l) => {
       0: l.prefsBitrateAutoMax,
       20: '20 Mbps (1080p)',
@@ -95,11 +124,20 @@ class PreferencesScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(title)),
       body: prefsAsync.when(
         loading: () => const Center(child: AppSpinner()),
-        error: (e, _) => Center(child: Text('$e')),
-        data: (p) => ListView(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+        error: (e, _) => ErrorView(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(preferencesProvider),
+        ),
+        data: (p) => PageWidth(builder: (_, inset) => ListView(
+          padding: pageInsets(inset, const EdgeInsets.symmetric(vertical: 8)),
           children: switch (section) {
-            'general' => _general(context, p, c),
+            'general' => _general(
+              context,
+              p,
+              c,
+              // Sonarr, Radarr or Lidarr: what the notifications watch.
+              manage: ref.watch(arrLibraryKindsProvider).isNotEmpty,
+            ),
             'appearance' => _appearance(context, p, c),
             'home' => _home(context, p, c),
             'player' => _player(context, p, c),
@@ -108,7 +146,7 @@ class PreferencesScreen extends ConsumerWidget {
             'youtube' => _youtube(context, p, c),
             _ => const [],
           },
-        ),
+        )),
       ),
     );
   }
@@ -481,12 +519,22 @@ class PreferencesScreen extends ConsumerWidget {
           style: const TextStyle(fontSize: 13),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-        child: _MdbListKeyField(
-          initial: p.mdbListApiKey,
-          onChanged: (v) => c.edit((x) => x.copyWith(mdbListApiKey: v.trim())),
+      // The key is a connection like the others: its page tests it.
+      ListTile(
+        leading: const SizedBox(
+          width: 40,
+          child: Center(child: Icon(Icons.star_rounded)),
         ),
+        title: Text(
+          p.mdbListApiKey.isEmpty ? l.prefsMdbConnect : MdbListClient.appName,
+        ),
+        subtitle: Text(
+          p.mdbListApiKey.isEmpty
+              ? l.prefsMdbConnectSub
+              : l.arrStatusConnected,
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => context.push('/connections/mdblist'),
       ),
       _mdbToggle(l, c, p, 'Letterboxd', const LetterboxdLogo(),
           p.showLetterboxd, (v) => p.copyWith(showLetterboxd: v)),
@@ -518,7 +566,8 @@ class PreferencesScreen extends ConsumerWidget {
   }
 
   List<Widget> _general(
-      BuildContext context, Prefs p, PreferencesController c) {
+      BuildContext context, Prefs p, PreferencesController c,
+      {bool manage = false}) {
     final l = AppLocalizations.of(context);
     return [
       SettingsSectionHeader(l.prefsHeaderStartup, first: true),
@@ -592,6 +641,54 @@ class PreferencesScreen extends ConsumerWidget {
               c.edit((x) => x.copyWith(seerrPollMinutes: int.tryParse(v) ?? 5)),
         ),
       ),
+      // What Sonarr, Radarr and Lidarr did, once one is connected.
+      if (manage) ...[
+        SwitchListTile(
+          secondary: const Icon(Icons.download_done_rounded),
+          title: Text(l.prefsNotifArrImported),
+          subtitle: Text(l.prefsNotifArrImportedSub),
+          value: p.notifArrImported,
+          onChanged: (v) => c.edit((x) => x.copyWith(notifArrImported: v)),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.error_outline_rounded),
+          title: Text(l.prefsNotifArrFailed),
+          subtitle: Text(l.prefsNotifArrFailedSub),
+          value: p.notifArrFailed,
+          onChanged: (v) => c.edit((x) => x.copyWith(notifArrFailed: v)),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.file_download_outlined),
+          title: Text(l.prefsNotifArrGrabbed),
+          subtitle: Text(l.prefsNotifArrGrabbedSub),
+          value: p.notifArrGrabbed,
+          onChanged: (v) => c.edit((x) => x.copyWith(notifArrGrabbed: v)),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.health_and_safety_outlined),
+          title: Text(l.prefsNotifArrHealth),
+          subtitle: Text(l.prefsNotifArrHealthSub),
+          value: p.notifArrHealth,
+          onChanged: (v) => c.edit((x) => x.copyWith(notifArrHealth: v)),
+        ),
+        ListTile(
+          leading: const Icon(Icons.schedule_rounded),
+          title: Text(l.prefsCheckArr),
+          subtitle: Text(l.prefsCheckArrSub),
+          trailing: _Dropdown(
+            value: '${p.arrPollMinutes}',
+            options: {
+              '0': l.commonOff,
+              '1': l.prefsEveryMinute,
+              '5': l.prefsEvery5Minutes,
+              '15': l.prefsEvery15Minutes,
+              '30': l.prefsEvery30Minutes,
+            },
+            onChanged: (v) =>
+                c.edit((x) => x.copyWith(arrPollMinutes: int.tryParse(v) ?? 5)),
+          ),
+        ),
+      ],
       SwitchListTile(
         secondary: const Icon(Icons.download_done_rounded),
         title: Text(l.prefsDownloadComplete),
@@ -855,6 +952,7 @@ class PreferencesScreen extends ConsumerWidget {
       SwitchListTile(
         secondary: const Icon(Icons.skip_next_rounded),
         title: Text(l.prefsAutoplayNext),
+        subtitle: Text(l.prefsAutoplayNextSub),
         value: p.autoplayNext,
         onChanged: (v) => c.edit((x) => x.copyWith(autoplayNext: v)),
       ),
@@ -981,6 +1079,15 @@ class PreferencesScreen extends ConsumerWidget {
           options: _languages(l),
           onChanged: (v) => c.edit((x) => x.copyWith(audioLanguage: v)),
         ),
+      ),
+      SwitchListTile(
+        secondary: const Icon(Icons.record_voice_over_rounded),
+        title: Text(l.prefsBoostDialogue),
+        subtitle: Text(p.audioPassthrough
+            ? '${l.prefsBoostDialogueSub} ${l.prefsBoostDialoguePassthrough}'
+            : l.prefsBoostDialogueSub),
+        value: p.boostDialogue,
+        onChanged: (v) => c.edit((x) => x.copyWith(boostDialogue: v)),
       ),
       ListTile(
         leading: const Icon(Icons.graphic_eq_rounded),
@@ -1147,45 +1254,6 @@ const _subtitleColors = <int>[
   0xFFFF8A65, // orange
 ];
 
-/// The MDBList API key field. Stateful so it owns a controller (needed by the
-/// TV keyboard, which edits the controller rather than firing per-keystroke
-/// onChanged); the listener mirrors the old onChanged on every edit.
-class _MdbListKeyField extends StatefulWidget {
-  const _MdbListKeyField({required this.initial, required this.onChanged});
-  final String initial;
-  final ValueChanged<String> onChanged;
-
-  @override
-  State<_MdbListKeyField> createState() => _MdbListKeyFieldState();
-}
-
-class _MdbListKeyFieldState extends State<_MdbListKeyField> {
-  late final TextEditingController _c =
-      TextEditingController(text: widget.initial);
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addListener(() => widget.onChanged(_c.text.trim()));
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    return TvTextField(
-      controller: _c,
-      label: l.prefsMdbListApiKey,
-      hint: l.prefsMdbListApiKeyHint,
-    );
-  }
-}
-
 class _SubtitleSwatch extends StatelessWidget {
   final Color color;
   final bool selected;
@@ -1233,7 +1301,7 @@ class _Swatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TvFocusable(
+    return Semantics(button: true, selected: selected, label: _accentName(AppLocalizations.of(context), color.toARGB32()), child: TvFocusable(
       onTap: onTap,
       scale: 1.15,
       borderRadius: const BorderRadius.all(Radius.circular(20)),
@@ -1263,7 +1331,7 @@ class _Swatch extends StatelessWidget {
             ? const Icon(Icons.check, size: 18, color: Colors.white)
             : null,
       ),
-      ),
+      )),
     );
   }
 }
@@ -1275,7 +1343,7 @@ class _CustomSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TvFocusable(
+    return Semantics(button: true, label: AppLocalizations.of(context).prefsCustomColor, child: TvFocusable(
       onTap: onTap,
       scale: 1.15,
       borderRadius: const BorderRadius.all(Radius.circular(20)),
@@ -1297,7 +1365,7 @@ class _CustomSwatch extends StatelessWidget {
           ),
           child: const Icon(Icons.add_rounded, size: 18, color: Colors.white),
         ),
-      ),
+      )),
     );
   }
 }
@@ -1312,7 +1380,8 @@ class _YoutubeClearData extends ConsumerWidget {
     return await confirm(context,
         title: l.prefsClearConfirmTitle(what),
         message: l.prefsClearCannotUndo,
-        confirmLabel: l.commonClear);
+        confirmLabel: l.commonClear,
+        destructive: true);
   }
 
   @override
@@ -1570,8 +1639,8 @@ class _SponsorBlockSettings extends ConsumerWidget {
           for (final cat in SponsorCategory.values)
             CheckboxListTile(
               value: active.contains(cat.id),
-              title: Text(cat.label),
-              subtitle: Text(cat.description),
+              title: Text(cat.label(l)),
+              subtitle: Text(cat.description(l)),
               onChanged: (on) => c.edit((x) => x.copyWith(
                     youtubeSponsorBlockCategories: [
                       for (final e in SponsorCategory.values)

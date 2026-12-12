@@ -5,17 +5,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../api/error_text.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../models/base_item.dart';
 import '../services/tv_mode.dart';
+import '../widgets/download_progress.dart';
+import '../widgets/over_art_bar.dart';
+import '../widgets/checked_menu_item.dart';
 import '../widgets/tv_focus.dart';
 import '../state/downloads.dart';
 import '../state/library_providers.dart';
 import '../state/preferences.dart';
 import '../state/providers.dart';
 import '../state/seerr_providers.dart';
+import '../state/arr_providers.dart';
+import '../models/arr.dart';
 import '../state/session_controller.dart';
 import '../state/watchlist.dart';
+import '../widgets/watchlist_toggle.dart';
 import '../widgets/add_to_playlist.dart';
 import '../widgets/context_menu.dart';
 import '../widgets/item_actions.dart';
@@ -34,8 +41,10 @@ import '../widgets/shimmer.dart';
 import 'album_screen.dart';
 import 'collection_view.dart';
 import '../widgets/app_snack.dart';
+import '../widgets/arr_widgets.dart' show kManageIcon;
 import '../widgets/app_spinner.dart';
 import '../widgets/ui_common.dart';
+import '../widgets/error_view.dart';
 import '../api/jellyfin_client.dart';
 
 /// Item detail: backdrop, metadata, overview, a Play/Resume action, and — for
@@ -67,7 +76,22 @@ class DetailScreen extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       body: detail.when(
         loading: () => const _DetailSkeleton(),
-        error: (e, _) => _ErrorState(message: '$e'),
+        error: (e, _) => SafeArea(
+          child: Column(
+            children: [
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: BackButton(),
+              ),
+              Expanded(
+                child: ErrorView(
+                  message: errorText(e),
+                  onRetry: () => ref.invalidate(itemDetailProvider(item.id)),
+                ),
+              ),
+            ],
+          ),
+        ),
         data: (full) => BackdropBackground(
           item: full,
           child: full.type == 'BoxSet'
@@ -249,27 +273,28 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     }
   }
 
-  Future<void> _toggleFavorite(WidgetRef ref) async {
+  Future<void> _toggleFavorite(BuildContext context, WidgetRef ref) async {
     final session = ref.read(sessionControllerProvider).asData?.value;
     if (session == null) return;
-    await ref
-        .read(jellyfinClientProvider)
-        .setFavorite(
-          baseUrl: session.baseUrl,
-          userId: session.userId,
-          token: session.accessToken,
-          itemId: item.id,
-          favorite: !item.userData.isFavorite,
-        );
-    ref.invalidate(itemDetailProvider(item.id));
-  }
-
-  Future<void> _toggleWatchlist(WidgetRef ref, bool inWatchlist) async {
-    final watchlist = ref.read(watchlistProvider.notifier);
-    if (inWatchlist) {
-      await watchlist.remove(item.id);
-    } else {
-      await watchlist.add(item);
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final wasFavorite = item.userData.isFavorite;
+    try {
+      await ref
+          .read(jellyfinClientProvider)
+          .setFavorite(
+            baseUrl: session.baseUrl,
+            userId: session.userId,
+            token: session.accessToken,
+            itemId: item.id,
+            favorite: !wasFavorite,
+          );
+      ref.invalidate(itemDetailProvider(item.id));
+      ref.invalidate(favoriteItemsProvider);
+      showSnackOn(messenger, wasFavorite ? l.favoriteRemoved : l.favoriteAdded,
+          kind: SnackKind.success);
+    } catch (e) {
+      showErrorOn(messenger, e);
     }
   }
 
@@ -284,8 +309,10 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     final watched = downloadScoped ? _localWatched(ref) : item.userData.played;
     // Not meaningful in download-scoped mode (guarded below), but computing it
     // unconditionally keeps this a plain top-of-build value like the others.
-    final inWatchlist = (ref.watch(watchlistProvider).asData?.value ?? const [])
-        .any((e) => e.id == item.id);
+    final watchlist =
+        ref.watch(watchlistProvider).asData?.value ?? const <BaseItemDto>[];
+    final showWatchlist = hasWatchlistToggle(watchlist, item);
+    final inWatchlist = inWatchlistFor(watchlist, item);
     // Cast / Play-on stream from the server, so in download mode they only make
     // sense online. Normal mode is always "online" here (no behaviour change).
     final online = !downloadScoped ||
@@ -441,7 +468,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       child: CustomScrollView(
         controller: _sc,
         slivers: [
-          SliverAppBar(
+          OverArtBar(child: SliverAppBar(
             expandedHeight: headerHeight,
             pinned: true,
             stretch: true,
@@ -469,20 +496,24 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                     iconOff: Icons.favorite_border_rounded,
                     selectedColor: Colors.redAccent,
                   ),
-                  onPressed: () => _toggleFavorite(ref),
+                  onPressed: () => _toggleFavorite(context, ref),
                 ),
-                IconButton(
-                  tooltip: inWatchlist
-                      ? l.detailRemoveFromWatchlist
-                      : l.detailAddToWatchlist,
-                  icon: _PopIcon(
-                    selected: inWatchlist,
-                    icon: Icons.bookmark_rounded,
-                    iconOff: Icons.bookmark_border_rounded,
-                    selectedColor: scheme.primary,
+                if (showWatchlist)
+                  IconButton(
+                    tooltip: watchlistToggleLabel(l, watchlist, item),
+                    icon: _PopIcon(
+                      selected: inWatchlist,
+                      icon: Icons.bookmark_rounded,
+                      iconOff: Icons.bookmark_border_rounded,
+                      selectedColor: scheme.primary,
+                    ),
+                    onPressed: () => toggleWatchlist(
+                        ScaffoldMessenger.of(context),
+                        l,
+                        ref.read(watchlistProvider.notifier),
+                        watchlist,
+                        item),
                   ),
-                  onPressed: () => _toggleWatchlist(ref, inWatchlist),
-                ),
               ],
               _ItemMenu(item: item, downloadScoped: downloadScoped),
             ],
@@ -531,7 +562,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                 ],
               ),
             ),
-          ),
+          )),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -660,7 +691,12 @@ class _EpisodeListState extends ConsumerState<_EpisodeList> {
     final episodes = ref.watch(episodesProvider(widget.seriesId));
     return episodes.when(
       loading: () => const SliverToBoxAdapter(child: EpisodeListSkeleton()),
-      error: (e, _) => SliverToBoxAdapter(child: _ErrorState(message: '$e')),
+      error: (e, _) => SliverToBoxAdapter(
+        child: SectionError(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(episodesProvider(widget.seriesId)),
+        ),
+      ),
       data: (items) =>
           items.isEmpty ? const SliverToBoxAdapter() : _buildList(items),
     );
@@ -852,7 +888,7 @@ class _EpisodeMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isTvDevice) {
-      return TvFocusable(
+      return Semantics(button: true, label: AppLocalizations.of(context).commonMore, child: TvFocusable(
         onTap: () => onTap(Offset.zero), // ignored on the TV sheet path
         scale: 1.1,
         borderRadius: const BorderRadius.all(Radius.circular(24)),
@@ -860,11 +896,11 @@ class _EpisodeMenuButton extends StatelessWidget {
           padding: EdgeInsets.all(10),
           child: Icon(Icons.more_vert_rounded),
         ),
-      );
+      ));
     }
     return IconButton(
       icon: const Icon(Icons.more_vert_rounded),
-      tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+      tooltip: AppLocalizations.of(context).commonMore,
       onPressed: () {
         final box = context.findRenderObject() as RenderBox?;
         onTap(box == null
@@ -1043,7 +1079,7 @@ class _DownloadButton extends ConsumerWidget {
         return _btn(
           icon: Icons.download_rounded,
           tooltip: l.detailDownloadingTooltip,
-          label: l.detailDownloading,
+          label: downloadingLabel(l, entry.progress),
           onTap: null,
           iconOverride: AppSpinner.inline(
               value: entry.progress > 0 ? entry.progress : null,
@@ -1071,7 +1107,8 @@ class _DownloadButton extends ConsumerWidget {
     final ok = await confirm(context,
         title: l.detailRemoveDownload,
         message: l.detailRemoveOfflineCopy(item.name),
-        confirmLabel: l.commonRemove);
+        confirmLabel: l.commonRemove,
+        destructive: true);
     if (ok) ref.read(downloadsProvider.notifier).delete(item.id);
   }
 
@@ -1114,7 +1151,7 @@ class _DownloadButton extends ConsumerWidget {
       return _btn(
         icon: Icons.download_rounded,
         tooltip: l.detailDownloadingTooltip,
-        label: l.detailDownloading,
+        label: downloadingLabel(l, progress),
         onTap: null,
         iconOverride: AppSpinner.inline(
             value: progress > 0 ? progress : null,
@@ -1130,7 +1167,8 @@ class _DownloadButton extends ConsumerWidget {
     final ok = await confirm(context,
         title: l.detailRemoveDownload,
         message: l.detailRemoveOfflineCopy(item.name),
-        confirmLabel: l.commonRemove);
+        confirmLabel: l.commonRemove,
+        destructive: true);
     if (!ok) return;
     final notifier = ref.read(downloadsProvider.notifier);
     for (final e in episodes) {
@@ -1262,12 +1300,13 @@ class _ItemMenu extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     if (downloadScoped) {
       return PopupMenuButton<String>(
+        tooltip: l.commonMore,
         icon: const Icon(Icons.more_vert_rounded),
         onSelected: (_) => _removeDownload(context, ref),
         itemBuilder: (_) => [
           PopupMenuItem(
             value: 'remove',
-            child: ListTile(
+            child: MenuTile(
               leading: Icon(Icons.download_done_rounded,
                   color: Theme.of(context).colorScheme.error),
               title: Text(l.detailRemoveDownload,
@@ -1287,23 +1326,68 @@ class _ItemMenu extends ConsumerWidget {
         session.canDelete;
     final canRefresh = (user?.isAdministrator ?? false) || session.isAdmin;
     // "Add to Playlist" is available to everyone; refresh/delete are gated.
+    final arrKey = _arrKey(item);
+    final match = arrKey == null
+        ? null
+        : ref.watch(arrMatchProvider(arrKey)).asData?.value;
+    final app = match?.kind.appName;
 
     return PopupMenuButton<String>(
+      tooltip: l.commonMore,
       icon: const Icon(Icons.more_vert_rounded),
       onSelected: (v) => _onSelected(context, ref, session, v),
       itemBuilder: (_) => [
         PopupMenuItem(
           value: 'playlist',
-          child: ListTile(
+          child: MenuTile(
             leading: const Icon(Icons.playlist_add_rounded),
             title: Text(l.detailAddToPlaylist),
             contentPadding: EdgeInsets.zero,
           ),
         ),
+        // Sonarr and Radarr, when connected: the title's page there, a
+        // search for what's missing or a better copy, or adding it.
+        if (match != null && match.id != null) ...[
+          PopupMenuItem(
+            value: 'arr-manage',
+            child: MenuTile(
+              leading: const Icon(kManageIcon),
+              title: Text(l.arrManageIn(app!)),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+          PopupMenuItem(
+            value: 'arr-search',
+            child: MenuTile(
+              leading: const Icon(Icons.search_rounded),
+              title: Text(match.kind == ArrKind.radarr
+                  ? l.arrSearchMovie
+                  : l.arrSearchMonitored),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+          if (match.kind == ArrKind.radarr)
+            PopupMenuItem(
+              value: 'arr-interactive',
+              child: MenuTile(
+                leading: const Icon(Icons.manage_search_rounded),
+                title: Text(l.arrInteractiveSearch),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+        ] else if (match != null)
+          PopupMenuItem(
+            value: 'arr-add',
+            child: MenuTile(
+              leading: const Icon(Icons.add_rounded),
+              title: Text(l.arrAddTo(app!)),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
         if (canRefresh)
           PopupMenuItem(
             value: 'refresh',
-            child: ListTile(
+            child: MenuTile(
               leading: const Icon(Icons.refresh_rounded),
               title: Text(l.detailRefreshMetadata),
               contentPadding: EdgeInsets.zero,
@@ -1312,13 +1396,13 @@ class _ItemMenu extends ConsumerWidget {
         if (canDelete)
           PopupMenuItem(
             value: 'delete',
-            child: ListTile(
+            child: MenuTile(
               leading: Icon(
                 Icons.delete_outline_rounded,
                 color: Theme.of(context).colorScheme.error,
               ),
               title: Text(
-                l.commonDelete,
+                deleteLabelFor(l, item),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
               contentPadding: EdgeInsets.zero,
@@ -1334,7 +1418,8 @@ class _ItemMenu extends ConsumerWidget {
     final confirmed = await confirm(context,
         title: l.detailRemoveDownload,
         message: l.detailRemoveOfflineCopy(item.name),
-        confirmLabel: l.commonRemove);
+        confirmLabel: l.commonRemove,
+        destructive: true);
     if (!confirmed) return;
     if (item.isSeries) {
       await ctrl.deleteSeries(item.id);
@@ -1356,6 +1441,10 @@ class _ItemMenu extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final client = ref.read(jellyfinClientProvider);
     final messenger = ScaffoldMessenger.of(context);
+    if (value.startsWith('arr-')) {
+      await _arrAction(context, ref, value);
+      return;
+    }
     if (value == 'playlist') {
       await showAddToPlaylistSheet(
         context,
@@ -1399,6 +1488,69 @@ class _ItemMenu extends ConsumerWidget {
       } catch (e) {
         showErrorOn(messenger, e);
       }
+    }
+  }
+}
+
+/// Which app manages [item] and the id it's known by there: TMDB for a
+/// movie (Radarr), TVDB for a show (Sonarr). Null for anything else.
+({ArrKind kind, int providerId})? _arrKey(BaseItemDto item) {
+  if (item.type == 'Movie') {
+    final id = int.tryParse(item.tmdbId ?? '');
+    return id == null ? null : (kind: ArrKind.radarr, providerId: id);
+  }
+  if (item.isSeries) {
+    final id = int.tryParse(item.tvdbId ?? '');
+    return id == null ? null : (kind: ArrKind.sonarr, providerId: id);
+  }
+  return null;
+}
+
+extension on _ItemMenu {
+  Future<void> _arrAction(
+    BuildContext context,
+    WidgetRef ref,
+    String value,
+  ) async {
+    final key = _arrKey(item);
+    if (key == null) return;
+    final match = ref.read(arrMatchProvider(key)).asData?.value;
+    if (match == null) return;
+    final l = AppLocalizations.of(context);
+    final id = match.id;
+    final movie = match.kind == ArrKind.radarr;
+    switch (value) {
+      case 'arr-manage':
+        if (id != null) {
+          context.push(movie ? '/arr/movie/$id' : '/arr/series/$id');
+        }
+      case 'arr-interactive':
+        if (id != null) context.push('/arr/releases?movie=$id');
+      case 'arr-add':
+        final term = movie ? 'tmdb:${key.providerId}' : 'tvdb:${key.providerId}';
+        // Its folder on disk, so Add can point the app at it instead of
+        // downloading it all over again.
+        final folder = arrFolderNameOf(item.path, isFile: movie);
+        context.push(
+          Uri(
+            path: '/arr/add/${movie ? 'movie' : 'series'}',
+            queryParameters: {'term': term, 'folder': ?folder},
+          ).toString(),
+        );
+      case 'arr-search':
+        if (id == null) return;
+        final messenger = ScaffoldMessenger.of(context);
+        try {
+          if (movie) {
+            await ref.read(radarrClientProvider)?.searchMovie(id);
+          } else {
+            await ref.read(sonarrClientProvider)?.searchSeries(id);
+          }
+          showSnackOn(messenger, l.arrSearchStarted(match.kind.appName),
+              kind: SnackKind.success);
+        } catch (e) {
+          showSnackOn(messenger, errorText(e), kind: SnackKind.error);
+        }
     }
   }
 }
@@ -1965,25 +2117,6 @@ class _DetailSkeleton extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ErrorState extends StatelessWidget {
-  final String message;
-  const _ErrorState({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          message,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
-      ),
     );
   }
 }

@@ -2,6 +2,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/tv_keyboard.dart';
+import '../api/error_text.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../state/library_providers.dart';
 import '../state/providers.dart';
@@ -106,13 +108,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           builder: (ctx, setSt) {
             Widget field(String label, TextEditingController c) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: TextField(
+                  child: TvField(child: TextField(
                     controller: c,
                     obscureText: true,
                     autofillHints: const [],
                     decoration: InputDecoration(
                         labelText: label, border: const OutlineInputBorder()),
-                  ),
+                  )),
                 );
             Future<void> submit() async {
               if (newCtrl.text != confirmCtrl.text) {
@@ -151,7 +153,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               } catch (e) {
                 setSt(() {
                   submitting = false;
-                  error = '$e';
+                  error = errorText(e);
                 });
               }
             }
@@ -188,9 +190,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         );
       },
     );
-    currentCtrl.dispose();
-    newCtrl.dispose();
-    confirmCtrl.dispose();
+    disposeAfterDialog([currentCtrl, newCtrl, confirmCtrl]);
     if (ok == true) {
       showSnackOn(messenger, l.profilePasswordChanged);
     }
@@ -228,6 +228,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
           Center(
+        // The app's buttons stretch to their row: with no room either side
+        // they ran edge to edge of the screen.
+        child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -251,7 +257,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 Material(
                   color: Theme.of(context).colorScheme.primary,
                   shape: const CircleBorder(),
-                  child: InkWell(
+                  child: Semantics(button: true, label: AppLocalizations.of(context).profileChangePhoto, child: InkWell(
                     customBorder: const CircleBorder(),
                     onTap: _busy ? null : _changePhoto,
                     child: Padding(
@@ -260,12 +266,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           size: 20,
                           color: Theme.of(context).colorScheme.onPrimary),
                     ),
-                  ),
+                  )),
                 ),
               ],
             ),
             const SizedBox(height: 20),
-            Text(user?.name ?? session?.userName ?? '—',
+            Text(user?.name ?? session?.userName ?? '-',
                 style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 4),
             Text(session?.serverName ?? '',
@@ -297,6 +303,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               label: Text(l.profileChangePassword),
             ),
           ],
+        ),
+        ),
         ),
           ),
         ],

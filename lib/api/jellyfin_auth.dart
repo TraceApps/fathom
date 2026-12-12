@@ -23,6 +23,28 @@ extension JellyfinAuthApi on JellyfinClient {
     }
   }
 
+/// The id the server at [baseUrl] reports for itself, or null when nothing
+  /// answers there as a Jellyfin server. An empty string is a server that
+  /// answers without saying which it is.
+  Future<String?> serverIdAt(
+    String baseUrl, {
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    final probe = Dio(
+      BaseOptions(connectTimeout: timeout, receiveTimeout: timeout),
+    );
+    try {
+      final res = await probe.get('$baseUrl/System/Info/Public');
+      if (res.statusCode != 200) return null;
+      final data = res.data;
+      return data is Map ? '${data['Id'] ?? ''}' : null;
+    } catch (_) {
+      return null;
+    } finally {
+      probe.close();
+    }
+  }
+
 /// Resolves a user-typed server address to a reachable base URL and its public
   /// info. When the user omits the scheme, tries `https://` then `http://` (home
   /// servers on a LAN IP are usually plain http), each with a short timeout so a
@@ -33,7 +55,7 @@ extension JellyfinAuthApi on JellyfinClient {
   ) async {
     final trimmed = input.trim();
     if (trimmed.isEmpty) {
-      throw JellyfinException('Please enter a server address.');
+      throw JellyfinException(tr.errEnterAddress);
     }
     final hasScheme =
         trimmed.startsWith('http://') || trimmed.startsWith('https://');
@@ -64,17 +86,15 @@ extension JellyfinAuthApi on JellyfinClient {
               info: PublicSystemInfo.fromJson(Map<String, dynamic>.from(data)),
             );
           }
-          lastErr = JellyfinException(
-            'That address did not return a Jellyfin server response.',
-          );
+          lastErr = JellyfinException(tr.errNotJellyfin);
         } on DioException catch (e) {
-          lastErr = JellyfinException(_friendlyDioError(e, connecting: true));
+          lastErr = JellyfinException(_friendlyDioError(e, connecting: true), cause: e);
         }
       }
     } finally {
       probe.close();
     }
-    throw lastErr ?? JellyfinException('Could not reach that server.');
+    throw lastErr ?? JellyfinException(tr.errUnreachable);
   }
 
 /// Validates that [baseUrl] points at a reachable Jellyfin server.
@@ -83,13 +103,11 @@ extension JellyfinAuthApi on JellyfinClient {
       final res = await _dio.get('$baseUrl/System/Info/Public');
       final data = res.data;
       if (data is! Map) {
-        throw JellyfinException(
-          'That address did not return a Jellyfin server response.',
-        );
+        throw JellyfinException(tr.errNotJellyfin);
       }
       return PublicSystemInfo.fromJson(Map<String, dynamic>.from(data));
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e, connecting: true));
+      throw JellyfinException(_friendlyDioError(e, connecting: true), cause: e);
     }
   }
 
@@ -115,9 +133,9 @@ extension JellyfinAuthApi on JellyfinClient {
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
-        throw JellyfinException('Incorrect username or password.');
+        throw JellyfinException(tr.errWrongPassword);
       }
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -153,7 +171,7 @@ extension JellyfinAuthApi on JellyfinClient {
       final data = Map<String, dynamic>.from(res.data as Map);
       return (secret: data['Secret'] as String, code: data['Code'] as String);
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -171,9 +189,9 @@ extension JellyfinAuthApi on JellyfinClient {
     } on DioException catch (e) {
       // 404 means the request expired or was cancelled server-side.
       if (e.response?.statusCode == 404) {
-        throw JellyfinException('This Quick Connect request expired.');
+        throw JellyfinException(tr.errQuickConnectExpired);
       }
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -193,9 +211,9 @@ extension JellyfinAuthApi on JellyfinClient {
       return res.data == true || res.data == 'true';
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {
-        throw JellyfinException('That code was not found or has expired.');
+        throw JellyfinException(tr.errQuickConnectCode);
       }
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -219,7 +237,7 @@ extension JellyfinAuthApi on JellyfinClient {
         Map<String, dynamic>.from(res.data as Map),
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/error_text.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../models/base_item.dart';
 import '../services/tv_mode.dart';
 import '../state/audio_player.dart';
 import '../state/downloads.dart';
 import '../state/library_providers.dart';
+import '../widgets/download_progress.dart';
+import '../widgets/over_art_bar.dart';
 import '../widgets/context_menu.dart';
 import '../widgets/equalizer_bars.dart';
 import '../widgets/media_image.dart';
@@ -14,6 +17,7 @@ import '../widgets/tv_focus.dart';
 import '../widgets/hover_pill_button.dart';
 import '../widgets/app_spinner.dart';
 import '../widgets/ui_common.dart';
+import '../widgets/error_view.dart';
 
 /// Album detail: cover, artist, a play button, and the track list. Rendered by
 /// DetailScreen when the item is a MusicAlbum online; in [downloadScoped] mode
@@ -54,11 +58,11 @@ class AlbumView extends ConsumerWidget {
 
     return CustomScrollView(
       slivers: [
-        SliverAppBar(
+        OverArtBar(child: SliverAppBar(
           pinned: true,
           backgroundColor: Colors.transparent,
           title: Text(album.name),
-        ),
+        )),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.all(20),
@@ -157,10 +161,9 @@ class AlbumView extends ConsumerWidget {
               ),
             ),
             error: (e, _) => SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('$e',
-                    style: TextStyle(color: theme.colorScheme.error)),
+              child: SectionError(
+                message: errorText(e),
+                onRetry: () => ref.invalidate(albumTracksProvider(album.id)),
               ),
             ),
             data: (t) => _trackList(context, ref, t, playing, l, theme),
@@ -251,7 +254,7 @@ class AlbumView extends ConsumerWidget {
                           color: theme.colorScheme.onSurfaceVariant)),
                 Builder(builder: (btnContext) {
                   return IconButton(
-                    tooltip: l.browseMore,
+                    tooltip: l.commonMore,
                     icon: const Icon(Icons.more_vert_rounded, size: 20),
                     onPressed: () {
                       final box = btnContext.findRenderObject() as RenderBox?;
@@ -320,7 +323,7 @@ class AlbumView extends ConsumerWidget {
           (done + active.fold<double>(0, (a, e) => a + e.progress)) / trackCount;
       return HoverPillButton(
         icon: Icons.download_rounded,
-        label: l.detailDownloading,
+        label: downloadingLabel(l, progress),
         onTap: null,
         iconWidget: AppSpinner.inline(value: progress > 0 ? progress : null),
       );
@@ -333,7 +336,8 @@ class AlbumView extends ConsumerWidget {
           final ok = await confirm(context,
               title: l.detailRemoveDownload,
               message: l.detailRemoveOfflineCopy(album.name),
-              confirmLabel: l.commonRemove);
+              confirmLabel: l.commonRemove,
+              destructive: true);
           if (ok) {
             await ref.read(downloadsProvider.notifier).deleteSeries(album.id);
           }

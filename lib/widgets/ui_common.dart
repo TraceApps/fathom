@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/generated/app_localizations.dart';
 
@@ -100,3 +101,33 @@ Future<bool> confirm(
   );
   return ok == true;
 }
+
+/// Disposes what a dialog's fields were using (text controllers, focus
+/// nodes) once the dialog has finished leaving.
+///
+/// The future from showDialog completes as the dialog STARTS to close; it
+/// is still on screen, fading out, for a moment after. Disposing right then
+/// broke the screen whenever the dialog redrew during that moment (the
+/// keyboard coming back for a field behind it does that): "A
+/// TextEditingController was used after being disposed", then a red page.
+void disposeAfterDialog(List<ChangeNotifier> used) {
+  Future<void>.delayed(const Duration(seconds: 1), () {
+    for (final u in used) {
+      u.dispose();
+    }
+  });
+}
+
+/// The status bar's icons for a bar with nothing behind it but the page:
+/// dark icons on the light theme's pale page, light ones on the dark theme.
+/// A transparent AppBar works it out from its own color, which reads as
+/// black, and left white icons on a pale page.
+SystemUiOverlayStyle pageOverlayStyle(BuildContext context) =>
+    (Theme.of(context).brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark)
+        .copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarContrastEnforced: false,
+    );

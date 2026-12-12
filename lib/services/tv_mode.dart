@@ -52,6 +52,12 @@ Future<void> applyForcedTvMode() async {
 /// h264 server-side instead of stuttering through a software decoder.
 Set<String> hardwareVideoCodecs = {};
 
+/// The ffmpeg/Jellyfin audio-codec names the Android video player can play:
+/// a decoder on the device, or passthrough to the TV or receiver. Empty off
+/// Android or until probed. Anything else is converted by the server, since
+/// the player would otherwise play the video in silence.
+Set<String> playableAudioCodecs = {};
+
 /// Queries the platform's hardware video decoders once. No-op off Android.
 Future<void> detectHardwareCodecs() async {
   if (kIsWeb || !Platform.isAndroid) return;
@@ -62,5 +68,20 @@ Future<void> detectHardwareCodecs() async {
     if (list != null) hardwareVideoCodecs = list.cast<String>().toSet();
   } catch (_) {
     hardwareVideoCodecs = {};
+  }
+  await detectPlayableAudio();
+}
+
+/// Queries what audio the device can play. Run again before each video:
+/// passthrough changes when a receiver or TV is switched on or plugged in.
+Future<void> detectPlayableAudio() async {
+  if (kIsWeb || !Platform.isAndroid) return;
+  try {
+    const channel = MethodChannel('app.fathom.player/pip');
+    final list =
+        await channel.invokeMethod<List<dynamic>>('playableAudioCodecs');
+    if (list != null) playableAudioCodecs = list.cast<String>().toSet();
+  } catch (_) {
+    // Keep the last answer.
   }
 }
