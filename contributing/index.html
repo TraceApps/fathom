@@ -515,7 +515,7 @@
   <span class="md-ellipsis">
     
   
-    Library and player
+    Features
   
 
     
@@ -1066,7 +1066,7 @@
 
 
   
-    <a href="https://github.com/TraceApps/fathom/edit/main/docs/contributing.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+    <a href="https://github.com/TraceApps/fathom/edit/dev/docs/contributing.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
       
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
     </a>
@@ -1095,7 +1095,7 @@
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>flutter<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--tags<span class="w"> </span>live<span class="w"> </span>--run-skipped<span class="w">    </span><span class="c1"># hits real YouTube / network endpoints</span>
 </code></pre></div>
 <p>The tests need libmpv installed (<code>libmpv-dev</code> on Linux). The real-server tests run against a throwaway Jellyfin in Docker: start one with <code>set -a; eval "$(tool/server_test_setup.sh)"; set +a</code> (so the test sees its address and sign-in), run <code>flutter test test/server/jellyfin_flows_test.dart</code>, and stop it with <code>tool/server_test_setup.sh stop</code>. Without the server they are skipped.</p>
-<p>Every Monday a workflow checks what Fathom is behind on (Flutter, packages, Android libraries and build tools, GitHub Actions, and whether every Jellyfin and *arr route Fathom calls is still in those servers' published APIs) and keeps the Dependency report issue up to date. Run the same check locally with <code>python3 tool/dependency_report.py</code>. Versions held on purpose are listed there with the reason.</p>
+<p>Every Monday a workflow checks what Fathom is behind on (Flutter, packages, Android libraries and build tools, GitHub Actions, and whether every Jellyfin and *arr route Fathom calls is still in those servers' published APIs) and keeps the Dependency report issue up to date. Run the same check locally with <code>python3 tool/dependency_report.py</code>. Versions held on purpose are listed there with the reason. Windows bundles pinned copies of libmpv and ffmpeg (<code>windows/libmpv.env</code>, <code>windows/ffmpeg.env</code>); two more workflows open a pull request when either has a new release.</p>
 <h2 id="learn-the-codebase">Learn the codebase<a class="headerlink" href="#learn-the-codebase" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong><a href="https://github.com/TraceApps/fathom/blob/main/ARCHITECTURE.md">ARCHITECTURE.md</a></strong> is a tour of the code and the design decisions worth knowing before touching things.</li>
@@ -1188,7 +1188,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 07:48:35 UTC">December 5, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 12, 2026 08:15:02 UTC">December 12, 2026</span>
   </span>
 
     

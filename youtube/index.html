@@ -519,7 +519,7 @@
   <span class="md-ellipsis">
     
   
-    Library and player
+    Features
   
 
     
@@ -615,6 +615,17 @@
     <span class="md-ellipsis">
       
         Cleaner viewing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings
       
     </span>
   </a>
@@ -822,6 +833,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#downloads" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -860,7 +882,7 @@
 
 
   
-    <a href="https://github.com/TraceApps/fathom/edit/main/docs/youtube.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+    <a href="https://github.com/TraceApps/fathom/edit/dev/docs/youtube.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
       
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
     </a>
@@ -888,7 +910,16 @@
 <li><strong>DeArrow</strong> replaces clickbait titles and thumbnails with community-sourced ones.</li>
 <li><strong>Return YouTube Dislike</strong> brings back the dislike count.</li>
 </ul>
-<p>Each has a switch under <strong>Settings → YouTube</strong>: <strong>Skip Sponsor Segments</strong> (off to start), <strong>De-Clickbait Titles</strong> (off to start), and <strong>Show Dislike Counts</strong> (on). They look videos up with their own services, by video id.</p>
+<p>Each has a switch under <strong>Settings → YouTube</strong>: <strong>Skip Sponsor Segments</strong> (off to start), <strong>De-Clickbait Titles</strong> (off to start), and <strong>Show Dislike Counts</strong> (on). They look videos up with their own services, by video id. With <strong>Say When Something Is Skipped</strong> on (the default), Fathom tells you when it skips a segment, with <strong>Undo</strong>.</p>
+<h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
+<p>The rest of <strong>Settings → YouTube</strong>:</p>
+<ul>
+<li><strong>Default Quality</strong> starts at <strong>Auto (up to 1080p)</strong>: higher resolutions are decoded on the CPU, so Auto stays at 1080p for smooth playback.</li>
+<li><strong>Autoplay</strong> (on) plays a recommended video when one ends. <strong>Skip Back</strong> and <strong>Skip Forward</strong> set how far the buttons jump (10 and 30 seconds).</li>
+<li><strong>Content Language</strong>, <strong>Content Country</strong> and <strong>Restricted Mode</strong> (off) shape what YouTube returns.</li>
+<li><strong>Show Comments</strong>, <strong>Show Up Next</strong> and <strong>Show Description</strong> choose what the watch page shows.</li>
+<li><strong>Keep Watch History</strong>, <strong>Resume Playback</strong> and <strong>Keep Search History</strong> (all on) stay on this device; <strong>Clear Watch History</strong> and <strong>Clear Search History</strong> remove them.</li>
+</ul>
 <h2 id="downloads">Downloads<a class="headerlink" href="#downloads" title="Permanent link">&para;</a></h2>
 <p>Download videos for offline viewing:</p>
 <ul>
@@ -903,15 +934,16 @@
 <li><strong>A dropped connection is retried</strong> from where it stopped, a few times (<strong>Retries</strong>, under <strong>Settings → YouTube</strong>). One that still fails stays on the <strong>Downloads</strong> tab with <strong>Retry</strong>, which downloads it again the same way.</li>
 <li><strong>Closed partway through</strong>, one that was under way starts again from the beginning when Fathom opens.</li>
 <li><strong>Simultaneous Downloads</strong> sets how many run at once (2 to start); the rest wait their turn. On a computer they go to Downloads/Fathom unless you pick a folder.</li>
+<li><strong>Download Quality</strong> asks each time (<strong>Ask Each Time</strong>) unless you pick one. Changing the <strong>Video Folder</strong> or <strong>Audio Folder</strong> offers to move the downloads already in the old one. On a computer, a download's menu has <strong>Show in Folder</strong>.</li>
 </ul>
 <p>On Android 11 and newer, finished downloads go to <strong>Movies/Fathom</strong> (video) and <strong>Music/Fathom</strong> (audio) unless you pick another folder, so they show up in the Files app, your gallery and other players. Long-press a download for <strong>Open With</strong> and <strong>Share</strong>. A folder outside the phone's main storage, such as an SD card, falls back to those defaults.</p>
 <div class="admonition tip">
 <p class="admonition-title">Install ffmpeg on Linux</p>
-<p>YouTube serves anything above 360p, and for more and more videos everything, as separate video and audio streams, which <code>ffmpeg</code> merges. Without it you can download audio as M4A (MP3 needs ffmpeg too), and a 360p MP4 only where YouTube still offers one. MKV needs ffmpeg as well. Android has ffmpeg built in, and the Windows download includes it.</p>
+<p>YouTube serves anything above 360p, and for more and more videos everything, as separate video and audio streams, which <code>ffmpeg</code> merges. Without it you can download audio as M4A (MP3 needs ffmpeg too), and a 360p MP4 only where YouTube still offers one. MKV needs ffmpeg as well; without it, a video set to MKV is saved as MP4. Android has ffmpeg built in, and the Windows download includes it.</p>
 </div>
 <h2 id="playback-details">Playback details<a class="headerlink" href="#playback-details" title="Permanent link">&para;</a></h2>
 <p>If your connection changes in the middle of a video (moving between Wi-Fi and mobile data, say), YouTube refuses the old stream, so Fathom fetches a fresh one and carries on from the same spot, at the same quality and with the same captions, instead of skipping to the next video. The same goes for the mini player and for YouTube music. If the connection is still down after a few tries, the video ends as it would at its end (so autoplay moves on); in the mini player it stops where it is, and reopening it tries again. For music, pressing Play tries again from that spot.</p>
-<p>Fathom also watches a playing video for two failures that never end it: the picture playing on with no sound, and a stream that stands still while it says it's playing. Fathom first restarts the audio output (silence after 6 seconds, a still picture after 20), and if that doesn't help, reloads the stream from the same spot. When the player has just reported that it couldn't decode or read the stream (as can happen after skipping ahead), the restart can't help, so Fathom skips it and reloads as soon as the silence is confirmed, a few seconds in. If the reloads keep failing, it stops trying rather than skip to the next video: a silent video keeps playing, a frozen one pauses, and pressing Play tries again. With <a href="../troubleshooting/">Diagnostic Logging</a> on, these show in the log, along with the player's own warnings.</p>
+<p>Fathom also watches a playing video for two failures that never end it: the picture playing on with no sound, and a stream that stands still while it says it's playing. Fathom first restarts the audio output (silence after 6 seconds, a still picture after 20), and if that doesn't help, reloads the stream from the same spot. When the player has just reported that it couldn't decode or read the stream (as can happen after skipping ahead), the restart can't help, so Fathom skips it and reloads as soon as the silence is confirmed, a few seconds in. If the reloads keep failing, it stops trying rather than skip to the next video: a silent video keeps playing, a frozen one pauses, and pressing Play tries again. With <a href="../troubleshooting/#diagnostics">Diagnostic Logging</a> on, these show in the log, along with the player's own warnings.</p>
 <p>The <a href="../features/#playback-info">Playback Info</a> overlay works here too. On YouTube its <strong>Play Method</strong> line shows whether you are getting a high-quality <strong>Adaptive (DASH)</strong> stream (separate video and audio) or the <strong>Muxed Stream</strong> fallback.</p>
 
 
@@ -933,7 +965,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 6, 2026 08:13:48 UTC">December 6, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 12, 2026 08:15:02 UTC">December 12, 2026</span>
   </span>
 
     
@@ -969,7 +1001,7 @@
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../features/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Library and player">
+          <a href="../features/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Features">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -979,7 +1011,7 @@
                 Previous
               </span>
               <div class="md-ellipsis">
-                Library and player
+                Features
               </div>
             </div>
           </a>
