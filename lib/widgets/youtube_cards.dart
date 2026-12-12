@@ -326,6 +326,8 @@ class _YoutubeVideoRowState extends ConsumerState<YoutubeVideoRow> {
     // On TV, selecting the card opens an action sheet (Play first, then the
     // same actions the 3-dot held) since a remote can't reach the inline menu.
     return TvFocusable(
+      // The remove button beside a history row stays reachable on its own.
+      focusChild: widget.onRemove != null,
       onTap: () => YoutubeActions.showTvActionSheet(
         context,
         ref,
