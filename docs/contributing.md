@@ -31,7 +31,7 @@ flutter test --tags live --run-skipped    # hits real YouTube / network endpoint
 
 The tests need libmpv installed (`libmpv-dev` on Linux). The real-server tests run against a throwaway Jellyfin in Docker: start one with `set -a; eval "$(tool/server_test_setup.sh)"; set +a` (so the test sees its address and sign-in), run `flutter test test/server/jellyfin_flows_test.dart`, and stop it with `tool/server_test_setup.sh stop`. Without the server they are skipped.
 
-Every Monday a workflow checks what Fathom is behind on (Flutter, packages, Android libraries and build tools, GitHub Actions, and whether every Jellyfin and \*arr route Fathom calls is still in those servers' published APIs) and keeps the Dependency report issue up to date. Run the same check locally with `python3 tool/dependency_report.py`. Versions held on purpose are listed there with the reason.
+Every Monday a workflow checks what Fathom is behind on (Flutter, packages, Android libraries and build tools, GitHub Actions, and whether every Jellyfin and \*arr route Fathom calls is still in those servers' published APIs) and keeps the Dependency report issue up to date. Run the same check locally with `python3 tool/dependency_report.py`. Versions held on purpose are listed there with the reason. Windows bundles pinned copies of libmpv and ffmpeg (`windows/libmpv.env`, `windows/ffmpeg.env`); two more workflows open a pull request when either has a new release.
 
 ## Learn the codebase
 

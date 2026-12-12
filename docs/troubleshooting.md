@@ -57,7 +57,7 @@ Unlock the keyring, or start its service, then restart Fathom. On a system with 
 
 ### The update did not relaunch, or the app will not start afterward
 
-Usually the download was grabbed while a release was still publishing (a partial file), or an older build fetched the wrong-architecture file. Newer builds guard against both automatically, but to recover now, download the correct build for your machine directly from [Releases](https://github.com/TraceApps/fathom/releases/latest) and run it:
+In-app updates check the download's size and architecture before installing, so a bad download never replaces a working app. If an update still stopped partway, download the build for your machine from [Releases](https://github.com/TraceApps/fathom/releases/latest) and run it:
 
 ```bash
 cd ~/Downloads
@@ -69,11 +69,9 @@ chmod +x Fathom-x86_64.AppImage
 ./Fathom-x86_64.AppImage
 ```
 
-On ARM64, use `Fathom-aarch64.AppImage` in both places.
+On ARM64, use `Fathom-aarch64.AppImage` everywhere `Fathom-x86_64.AppImage` appears.
 
 On Windows, the update writes each of its steps to `fathom_update.log` in your Temp folder (type `%TEMP%` in the Explorer address bar); attach it to a bug report. If Fathom runs from an extracted zip in a folder you can't write to (such as Program Files), move the folder somewhere else, or use the installer.
-
-After you are on a current build, in-app updates check the download's size and architecture before installing, so a bad download can no longer replace a working app.
 
 ## Playback
 
@@ -85,7 +83,13 @@ With ExoPlayer (the video player on Android TV, and on phones when picked under 
 
 ### I want to see what is actually happening
 
-The [Playback Info](features.md#playback-info) overlay is the fastest way: it reports the real decode path (hardware vs software), dropped frames, resolution, and codecs, live from mpv.
+The [Playback Info](features.md#playback-info) overlay is the fastest way: it reports the real decode path (hardware vs software), dropped frames, resolution, and codecs, live from the player in use (mpv, or ExoPlayer on Android TV).
+
+### Subtitles do not show
+
+- **Check what kind of track it is.** The subtitle menu names each one. A track marked **Forced** only captions foreign-language dialogue, so it is silent during the rest of the film.
+- **Picture tracks (PGS, VobSub)** are drawn by the player over the video. If one still shows nothing, turn on Diagnostic Logging (below), select the track again, and include the log in a bug report.
+- **No subtitles at all?** If your server has a subtitle provider plugin such as OpenSubtitles, use **Search Subtitles Online** at the bottom of the subtitle menu. It's there when your account is allowed to manage subtitles on the server, in the media_kit player (not ExoPlayer).
 
 ## Android
 
@@ -101,12 +105,6 @@ Android Auto only lists apps installed from the Play Store by default, and Fatho
 
 This allowance is per device and gets cleared when you switch phones, reinstall Fathom, or update the Android Auto app, so you may need to redo it after any of those.
 
-### Subtitles do not show
-
-- **Check what kind of track it is.** The subtitle menu names each one. A track marked **Forced** only captions foreign-language dialogue, so it is silent during the rest of the film.
-- **Picture tracks (PGS, VobSub)** are drawn by the player over the video. If one still shows nothing, turn on Diagnostic Logging (below), select the track again, and include the log in a bug report.
-- **No subtitles at all?** If your server has a subtitle provider plugin such as OpenSubtitles, use **Search Subtitles Online** at the bottom of the subtitle menu. It's there when your account is allowed to manage subtitles on the server, in the media_kit player (not ExoPlayer).
-
 ## Manage
 
 ### qBittorrent refuses the sign-in
@@ -115,7 +113,7 @@ Check the username and password first; they're the ones for qBittorrent's Web UI
 
 ### Manage notifications arrive late on Android
 
-With Fathom closed, Android lets it check Sonarr, Radarr and Lidarr at most every 15 minutes, and only with a network. Battery saving can stretch that further, mostly when the phone has been still for a while. To get them sooner, set Fathom's battery use to **Unrestricted** in Android's app settings, or open Fathom: it checks every minute while it's showing, and catches up on anything missed.
+With Fathom closed, Android lets it check Sonarr, Radarr and Lidarr at most every 15 minutes, and only with a network. Battery saving can stretch that further, mostly when the phone has been still for a while. To get them sooner, set Fathom's battery use to **Unrestricted** in Android's app settings, or open Fathom: it checks every minute while it's showing, and catches up on anything missed. How often Fathom checks is **Check the Manage Apps** in **Settings → General → Notifications**; **Off** stops these notifications. Seerr request updates (**Check for Request Updates**) arrive only while Fathom is running.
 
 ## Diagnostics
 
