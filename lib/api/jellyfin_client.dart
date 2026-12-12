@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../l10n/l10n.dart';
+import 'error_text.dart';
 import '../models/authentication_result.dart';
 import '../models/base_item.dart';
 import '../models/items_result.dart';
@@ -24,7 +27,12 @@ part 'jellyfin_streaming.dart';
 /// A user-facing error carrying a message safe to show in the UI.
 class JellyfinException implements Exception {
   final String message;
-  JellyfinException(this.message);
+
+  /// What was caught, when this stands for a failed request: the app-wide
+  /// retry rule reads it to tell a dropped connection (worth asking again)
+  /// from an answer the server gave (not).
+  final Object? cause;
+  JellyfinException(this.message, {this.cause});
   @override
   String toString() => message;
 }
@@ -53,6 +61,13 @@ final String clientName;
 
 final String clientVersion;
 
+  /// What every client tells the server it is, set once as the app starts:
+  /// the version installed and the kind of device. The server shows both in
+  /// its Devices and Activity pages; they said "Linux" and "0.1.0" on every
+  /// platform.
+  static String appVersion = '0.0.0';
+  static String deviceName = 'Fathom';
+
 final Dio _dio;
 
 /// [httpClient] is for tests, which swap in an adapter to inspect what
@@ -60,22 +75,83 @@ final Dio _dio;
   JellyfinClient({
     required this.deviceId,
     this.clientName = 'Fathom',
-    this.clientVersion = '0.1.0',
+    String? clientVersion,
     Dio? httpClient,
-  }) : _dio =
+  }) : clientVersion = clientVersion ?? appVersion,
+       _dio =
            httpClient ??
            Dio(
              BaseOptions(
                connectTimeout: const Duration(seconds: 10),
                receiveTimeout: const Duration(seconds: 20),
              ),
-           );
+           ) {
+    // A request the server refused for its sign-in token: whoever keeps the
+    // session is told, so the app can ask to sign in again instead of showing
+    // "error (401)" on every row.
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onError: (e, handler) {
+          if (e.response?.statusCode == 401) {
+            final token = _tokenOf(e.requestOptions);
+            if (token != null) onUnauthorized?.call(token);
+          }
+          handler.next(e);
+        },
+      ),
+    );
+  }
+
+  /// Called with the sign-in token a request carried when the server answers
+  /// it with 401. Not called for a sign-in itself, which carries none.
+  void Function(String token)? onUnauthorized;
+
+  static final _tokenInHeader = RegExp(r'Token="([^"]+)"');
+
+  /// The sign-in token [o] carried, in its header or its address.
+  static String? _tokenOf(RequestOptions o) {
+    final header = o.headers['Authorization'];
+    if (header is String) {
+      final m = _tokenInHeader.firstMatch(header);
+      if (m != null) return m[1];
+    }
+    for (final e in o.uri.queryParameters.entries) {
+      final k = e.key.toLowerCase();
+      if ((k == 'api_key' || k == 'apikey') && e.value.isNotEmpty) {
+        return e.value;
+      }
+    }
+    return null;
+  }
+
+  /// Whether the server no longer takes [token]: asked of the one thing any
+  /// signed-in user may read, their own account. False when the server can't
+  /// be reached or says anything else: only a plain 401 here means signed
+  /// out (revoked, the device removed, the user's password changed).
+  Future<bool> tokenRefused({
+    required String baseUrl,
+    required String token,
+  }) async {
+    try {
+      final res = await _dio.get<dynamic>(
+        '$baseUrl/Users/Me',
+        options: Options(
+          headers: {'Authorization': authHeader(token: token)},
+          // Any answer is an answer: nothing here is an error to report.
+          validateStatus: (_) => true,
+        ),
+      );
+      return res.statusCode == 401;
+    } catch (_) {
+      return false;
+    }
+  }
 
 /// Builds the `Authorization` header. Include [token] once authenticated.
   String authHeader({String? token}) {
     final parts = <String>[
       'MediaBrowser Client="$clientName"',
-      'Device="Linux"',
+      'Device="$deviceName"',
       'DeviceId="$deviceId"',
       'Version="$clientVersion"',
     ];
@@ -88,7 +164,7 @@ final Dio _dio;
   static String normalizeBaseUrl(String input) {
     var url = input.trim();
     if (url.isEmpty) {
-      throw JellyfinException('Please enter a server address.');
+      throw JellyfinException(tr.errEnterAddress);
     }
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       url = 'https://$url';
@@ -96,32 +172,9 @@ final Dio _dio;
     return url.replaceAll(RegExp(r'/+$'), '');
   }
 
-String _friendlyDioError(DioException e, {bool connecting = false}) {
-    switch (e.type) {
-      case DioExceptionType.connectionTimeout:
-      case DioExceptionType.sendTimeout:
-      case DioExceptionType.receiveTimeout:
-        return 'The server took too long to respond. Check the address and '
-            'that the server is running.';
-      case DioExceptionType.connectionError:
-        return connecting
-            ? 'Could not reach that server. Check the address, port, and your '
-                  'network connection.'
-            : 'Lost connection to the server.';
-      case DioExceptionType.badCertificate:
-        return "The server's security certificate could not be verified.";
-      case DioExceptionType.badResponse:
-        final code = e.response?.statusCode;
-        if (code == 404) {
-          return connecting
-              ? 'No Jellyfin server was found at that address.'
-              : 'The requested resource was not found (404).';
-        }
-        return 'The server returned an error (${code ?? 'unknown'}).';
-      default:
-        return 'Something went wrong talking to the server.';
-    }
-  }
+String _friendlyDioError(DioException e, {bool connecting = false}) =>
+    dioErrorText(e, connecting: connecting);
+
   /// Calls a route Jellyfin 12 documents, falling back to the per-user route
   /// older servers use.
   ///

@@ -226,6 +226,68 @@ final seerrRecentRequestsProvider =
   return c == null ? const [] : c.requests(take: 20);
 });
 
+/// How many waiting requests are asked for at a time.
+const seerrPendingPage = 100;
+
+/// How many of the waiting requests are asked for: Load More raises it,
+/// and the list puts it back to one page as it goes away. (The section's
+/// count keeps the requests, and so this, alive long after the list.)
+class SeerrPendingLimit extends Notifier<int> {
+  @override
+  int build() => seerrPendingPage;
+  void more() => state += seerrPendingPage;
+
+  /// Safe once the section itself is gone too.
+  void reset() {
+    if (ref.mounted) state = seerrPendingPage;
+  }
+}
+
+final seerrPendingLimitProvider =
+    NotifierProvider.autoDispose<SeerrPendingLimit, int>(
+        SeerrPendingLimit.new);
+
+/// The requests waiting for a yes or no, with how many wait in all.
+typedef SeerrPending = ({List<SeerrRequest> requests, int total});
+
+/// The requests waiting for a yes or no, oldest first (whoever asked first
+/// gets an answer first), for the Manage section's Activity tab. A server
+/// with more of them than are asked for says how many there are, so the
+/// count is the true one and the rest can be asked for.
+final seerrPendingRequestsProvider =
+    FutureProvider.autoDispose<SeerrPending>((ref) async {
+  final c = ref.watch(seerrClientProvider);
+  if (c == null) return (requests: const <SeerrRequest>[], total: 0);
+  final page = await c.requestsPage(
+      take: ref.watch(seerrPendingLimitProvider),
+      filter: 'pending',
+      sortDirection: 'asc');
+  final waiting = page.requests;
+  // Seerr is asked for this order; a server too old to take the direction
+  // answers newest first, so it's put right here as well.
+  DateTime at(SeerrRequest r) =>
+      DateTime.tryParse(r.createdAt ?? '') ??
+      DateTime.fromMillisecondsSinceEpoch(0);
+  final oldestFirst = waiting.indexed.toList()
+    ..sort((a, b) {
+      final byAge = at(a.$2).compareTo(at(b.$2));
+      // Two of one moment stay as Seerr had them.
+      return byAge != 0 ? byAge : a.$1.compareTo(b.$1);
+    });
+  return (
+    requests: [for (final (_, r) in oldestFirst) r],
+    total: page.total,
+  );
+});
+
+/// Whether this account answers requests: Seerr is connected and the account
+/// may approve and decline. The last answer stands while the permissions are
+/// read again (any saved setting does that), so what hangs on it stays put.
+final seerrCanManageRequestsProvider = Provider.autoDispose<bool>((ref) =>
+    ref.watch(seerrConfiguredProvider) &&
+    seerrCan(ref.watch(seerrPermissionsProvider).value ?? 0,
+        kSeerrManageRequests));
+
 /// Live search query for the Discover screen.
 class SeerrQuery extends Notifier<String> {
   @override

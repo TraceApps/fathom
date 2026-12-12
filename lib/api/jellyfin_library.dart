@@ -135,7 +135,7 @@ Future<List<BaseItemDto>> _getItems(
         return BaseItemDto.fromJson(m);
       }).toList();
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -198,7 +198,7 @@ Future<List<BaseItemDto>> _getItems(
             (data['TotalRecordCount'] as num?)?.toInt() ?? items.length,
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -222,6 +222,77 @@ Future<List<BaseItemDto>> _getItems(
         'EnableUserData': 'true',
       },
     );
+  }
+
+  /// The id of the movie or show that carries one of [providerIds] (named
+  /// as the server names them: Tmdb, Tvdb, Imdb), or null when the library
+  /// hasn't got it.
+  ///
+  /// The server's item query has no filter for a provider id, so this asks
+  /// by name, which finds nearly every title in one small answer. A library
+  /// can hold a title under another name (a translated one, say): with
+  /// [byYear] the titles of the years around [year] are gone through as
+  /// well, which is a bigger answer, so it's only worth asking for a title
+  /// that's known to be on disk.
+  Future<String?> findItemIdByProviderIds({
+    required String baseUrl,
+    required String userId,
+    required String token,
+    required String itemType, // Movie, Series
+    required String title,
+    required Map<String, String> providerIds,
+    int? year,
+    bool byYear = false,
+  }) async {
+    final wanted = {
+      for (final e in providerIds.entries)
+        if (e.value.isNotEmpty) e.key.toLowerCase(): e.value.toLowerCase(),
+    };
+    if (wanted.isEmpty) return null;
+    Future<String?> among(Map<String, dynamic> by) async {
+      final res = await requestWithFallback(
+        'GET',
+        url: '$baseUrl/Items',
+        legacyUrl: '$baseUrl/Users/$userId/Items',
+        token: token,
+        query: {
+          'userId': userId,
+          'IncludeItemTypes': itemType,
+          'Recursive': 'true',
+          'Fields': 'ProviderIds',
+          'EnableImages': 'false',
+          'EnableUserData': 'false',
+          'EnableTotalRecordCount': 'false',
+          ...by,
+        },
+      );
+      final data = res.data;
+      final items = data is Map ? (data['Items'] as List? ?? const []) : const [];
+      for (final item in items.whereType<Map>()) {
+        final ids = item['ProviderIds'];
+        if (ids is! Map) continue;
+        for (final e in ids.entries) {
+          final want = wanted['${e.key}'.toLowerCase()];
+          if (want != null && want == '${e.value}'.toLowerCase()) {
+            return item['Id'] as String?;
+          }
+        }
+      }
+      return null;
+    }
+
+    try {
+      final byName = title.trim().isEmpty
+          ? null
+          : await among({'SearchTerm': title, 'Limit': '50'});
+      if (byName != null || !byYear || year == null) return byName;
+      // Its own year first: most often that's the one, and half the
+      // titles of three years is a long list on a large library.
+      return await among({'Years': '$year', 'Limit': '2000'}) ??
+          await among({'Years': '${year - 1},${year + 1}', 'Limit': '2000'});
+    } on DioException catch (e) {
+      throw JellyfinException(_friendlyDioError(e), cause: e);
+    }
   }
 
 /// All genres present in the user's libraries.
@@ -301,11 +372,72 @@ Future<List<BaseItemDto>> _getItems(
       );
       return (res.data as Map?)?['Id'] as String? ?? '';
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
-Future<void> addToPlaylist({
+/// Renames a playlist. Jellyfin 10.9 and later have a route for it; 10.8
+  /// doesn't (it answers 404), and there a playlist is renamed like any
+  /// item: its whole record sent back with the new name.
+  Future<void> renamePlaylist({
+    required String baseUrl,
+    required String userId,
+    required String token,
+    required String playlistId,
+    required String name,
+  }) async {
+    try {
+      await _dio.post(
+        '$baseUrl/Playlists/$playlistId',
+        data: {'Name': name},
+        options: _authed(token),
+      );
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code != 404 && code != 405) {
+        throw JellyfinException(_friendlyDioError(e), cause: e);
+      }
+      try {
+        final res = await _dio.get(
+          '$baseUrl/Users/$userId/Items/$playlistId',
+          options: _authed(token),
+        );
+        final item = Map<String, dynamic>.from(res.data as Map)
+          ..['Name'] = name;
+        await _dio.post(
+          '$baseUrl/Items/$playlistId',
+          data: item,
+          options: _authed(token),
+        );
+      } on DioException catch (e) {
+        throw JellyfinException(_friendlyDioError(e), cause: e);
+      }
+    }
+  }
+
+  /// Replaces a playlist's whole list with [itemIds], in that order, repeats
+  /// and all. For a playlist that holds an item twice: Jellyfin gives both
+  /// the same entry id, so removing "one" removes both and moving the second
+  /// moves the first. (10.9 and later; 10.8 keeps such entries apart and
+  /// never needs it.)
+  Future<void> setPlaylistItems({
+    required String baseUrl,
+    required String token,
+    required String playlistId,
+    required List<String> itemIds,
+  }) async {
+    try {
+      await _dio.post(
+        '$baseUrl/Playlists/$playlistId',
+        data: {'Ids': itemIds},
+        options: _authed(token),
+      );
+    } on DioException catch (e) {
+      throw JellyfinException(_friendlyDioError(e), cause: e);
+    }
+  }
+
+  Future<void> addToPlaylist({
     required String baseUrl,
     required String userId,
     required String token,
@@ -319,7 +451,7 @@ Future<void> addToPlaylist({
         options: _authed(token),
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -338,7 +470,7 @@ Future<void> addToPlaylist({
         options: _authed(token),
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -363,7 +495,7 @@ Future<void> deletePlaylist({
         options: _authed(token),
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -398,6 +530,47 @@ Future<void> deletePlaylist({
     );
   }
 
+/// People (actors, directors, writers) whose name matches [searchTerm].
+  /// From /Persons, like favorite people: Jellyfin 10.8 and 10.10 leave
+  /// people out of an /Items search.
+  Future<List<BaseItemDto>> searchPeople({
+    required String baseUrl,
+    required String userId,
+    required String token,
+    required String searchTerm,
+    int limit = 30,
+  }) {
+    return _getItems(
+      '$baseUrl/Persons',
+      token,
+      query: {
+        'userId': userId,
+        'searchTerm': searchTerm,
+        'Limit': '$limit',
+        'Fields': 'PrimaryImageAspectRatio',
+      },
+    );
+  }
+
+/// The people (actors, directors, writers) the user has favorited. Jellyfin
+  /// 10.8 and 10.10 leave people out of /Items even when asked for them, so
+  /// they come from /Persons on every server.
+  Future<List<BaseItemDto>> getFavoritePeople({
+    required String baseUrl,
+    required String userId,
+    required String token,
+  }) {
+    return _getItems(
+      '$baseUrl/Persons',
+      token,
+      query: {
+        'userId': userId,
+        'isFavorite': 'true',
+        'Fields': 'PrimaryImageAspectRatio',
+      },
+    );
+  }
+
 /// The signed-in user, including their live policy (admin / delete rights).
   Future<UserDto> getCurrentUser({
     required String baseUrl,
@@ -407,7 +580,7 @@ Future<void> deletePlaylist({
       final res = await _dio.get('$baseUrl/Users/Me', options: _authed(token));
       return UserDto.fromJson(Map<String, dynamic>.from(res.data as Map));
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -435,7 +608,7 @@ Future<void> deletePlaylist({
       ];
       return sortRemoteSubtitles(out);
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -453,7 +626,7 @@ Future<void> deletePlaylist({
         options: _authed(token),
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -473,7 +646,7 @@ Future<void> deletePlaylist({
       );
       return BaseItemDto.fromJson(Map<String, dynamic>.from(res.data as Map));
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -528,7 +701,7 @@ Future<void> deletePlaylist({
     try {
       await _dio.delete('$baseUrl/Items/$itemId', options: _authed(token));
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -548,7 +721,7 @@ Future<void> deletePlaylist({
         options: _authed(token),
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -569,7 +742,7 @@ Future<void> deletePlaylist({
         query: {'userId': userId},
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -597,7 +770,7 @@ Future<void> deletePlaylist({
       } on DioException catch (e) {
         // The route moved in 10.10; older servers only have the per-user one.
         if (e.response?.statusCode != 404) {
-          throw JellyfinException(_friendlyDioError(e));
+          throw JellyfinException(_friendlyDioError(e), cause: e);
         }
         try {
           final res = await _dio.get(
@@ -606,7 +779,7 @@ Future<void> deletePlaylist({
           );
           raw = (res.data as List?) ?? const [];
         } on DioException catch (e2) {
-          throw JellyfinException(_friendlyDioError(e2));
+          throw JellyfinException(_friendlyDioError(e2), cause: e2);
         }
       }
       return raw
@@ -657,10 +830,10 @@ Future<void> deletePlaylist({
           );
           return;
         } on DioException catch (e2) {
-          throw JellyfinException(_friendlyDioError(e2));
+          throw JellyfinException(_friendlyDioError(e2), cause: e2);
         }
       }
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -681,7 +854,7 @@ Future<void> deletePlaylist({
         query: {'userId': userId},
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -752,7 +925,7 @@ Future<void> deletePlaylist({
         Map<String, dynamic>.from(items.first as Map),
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 

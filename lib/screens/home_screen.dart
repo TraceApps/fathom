@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../routing/item_page.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,9 +8,11 @@ import '../l10n/generated/app_localizations.dart';
 import '../routing/app_shell.dart';
 import '../models/base_item.dart';
 import '../services/tv_mode.dart';
+import '../state/arr_providers.dart';
 import '../state/library_providers.dart';
 import '../state/palette.dart';
 import '../state/preferences.dart';
+import '../widgets/arr_home_rows.dart';
 import '../widgets/featured_hero.dart';
 import '../widgets/tv_focus.dart';
 import '../widgets/media_cards.dart';
@@ -38,6 +41,8 @@ class HomeScreen extends ConsumerWidget {
     final hero = ref.watch(heroItemsProvider);
     final views = ref.watch(userViewsProvider);
     final prefs = ref.watch(preferencesProvider).asData?.value ?? const Prefs();
+    // Sonarr's and Radarr's rows, where one of the apps is connected.
+    final arrRows = ref.watch(arrConfiguredProvider);
 
     Future<void> refresh() async {
       ref.invalidate(resumeItemsProvider);
@@ -45,6 +50,10 @@ class HomeScreen extends ConsumerWidget {
       ref.invalidate(latestItemsProvider);
       ref.invalidate(heroItemsProvider);
       ref.invalidate(userViewsProvider);
+      // Not waited for: Sonarr or Radarr out of reach would hold the
+      // refresh until they gave up.
+      ref.invalidate(arrQueueProvider);
+      ref.invalidate(arrHomeComingUpProvider);
       await Future.wait([
         ref.read(continueWatchingProvider.future),
         ref.read(latestItemsProvider.future),
@@ -92,6 +101,17 @@ class HomeScreen extends ConsumerWidget {
               // on screen without needing to scroll.
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
+            // With no banner up top (turned off, nothing to feature, or the
+            // server out of reach), the first row would sit under the
+            // floating menu button on a phone: leave it room.
+            if (_floatingMenu(context) &&
+                !(prefs.homeBanner != 'hide' &&
+                    hero.isLoading &&
+                    !hero.hasValue) &&
+                !(prefs.homeBanner == 'carousel' &&
+                    (hero.value ?? const []).isNotEmpty) &&
+                !(prefs.homeBanner == 'detailed' && heroItem != null))
+              const SliverToBoxAdapter(child: SizedBox(height: 56)),
             if (prefs.homeBanner != 'hide' &&
                 hero.isLoading &&
                 !hero.hasValue)
@@ -115,15 +135,9 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
 
-            // Rows in the user's chosen order (each gated by its toggle);
-            // append any known rows missing from older saved orders.
-            for (final rowId in <String>{
-              ...prefs.homeRowOrder,
-              'continueWatching',
-              'nextUp',
-              'recentlyAdded',
-              'myMedia',
-            })
+            // Rows in the user's chosen order (each gated by its toggle),
+            // with any an older saved order doesn't name put in.
+            for (final rowId in homeRowsInOrder(prefs.homeRowOrder))
               ?switch (rowId) {
                 'continueWatching' => prefs.showContinueWatching
                     ? _sectionSliver(
@@ -155,6 +169,16 @@ class HomeScreen extends ConsumerWidget {
                         ),
                       )
                     : null,
+                'arrDownloading' => arrRows && prefs.showArrDownloading
+                    ? const SliverToBoxAdapter(
+                        child: ArrDownloadingRow(height: _resumeRowHeight),
+                      )
+                    : null,
+                'arrComingUp' => arrRows && prefs.showArrComingUp
+                    ? const SliverToBoxAdapter(
+                        child: ArrComingUpRow(height: _posterRowHeight),
+                      )
+                    : null,
                 'recentlyAdded' => prefs.showRecentlyAdded
                     ? _sectionSliver(
                         context,
@@ -177,13 +201,13 @@ class HomeScreen extends ConsumerWidget {
                         // Live TV has its own nav destination and opens nothing
                         // as a /library tile, so exclude it here like the
                         // Libraries hub and the sidebar do.
-                        async: views.whenData((list) => list
-                            .where((v) => v.collectionType != 'livetv')
-                            .toList()),
+                        async: views.whenData(
+                            (list) => list.where(isLibraryView).toList()),
+                        onRetry: () => ref.invalidate(userViewsProvider),
                         hideWhenEmpty: false,
                         cardBuilder: (item) => LibraryCard(
                           item: item,
-                          onTap: () => context.push('/library', extra: item),
+                          onTap: () => openLibraryView(context, item),
                         ),
                       )
                     : null,
@@ -238,14 +262,24 @@ class HomeScreen extends ConsumerWidget {
           // Home has no app bar (the hero fills the top), so on a phone a small
           // floating button opens the navigation drawer, with a scrim behind it
           // for legibility over bright hero art.
-          if (MediaQuery.of(context).size.shortestSide < 600 && !isTvDevice)
+          if (_floatingMenu(context))
             Positioned(
               top: MediaQuery.of(context).padding.top + 4,
               left: 8,
+              // White on a dark disc, like the buttons over a title's art:
+              // it sits over the banner, where the theme's own icon color
+              // (dark in the light theme) disappeared.
               child: const DecoratedBox(
                 decoration: BoxDecoration(
-                    color: Colors.black26, shape: BoxShape.circle),
-                child: DrawerMenuButton(),
+                    color: Color(0x80000000), shape: BoxShape.circle),
+                child: IconButtonTheme(
+                  data: IconButtonThemeData(
+                    style: ButtonStyle(
+                      foregroundColor: WidgetStatePropertyAll(Colors.white),
+                    ),
+                  ),
+                  child: DrawerMenuButton(),
+                ),
               ),
             ),
           // Desktop has no pull-to-refresh gesture, so give it a visible refresh
@@ -262,7 +296,21 @@ class HomeScreen extends ConsumerWidget {
     );
     // Desktop refresh shortcuts (F5 / Ctrl+R / Cmd+R). Autofocus so they fire
     // without a click first; touch uses pull-to-refresh, TV uses the D-pad.
-    if (!isDesktopWindowFrame) return scaffold;
+    if (!isDesktopWindowFrame) {
+      // Home has no app bar to set the status bar's icons, so they stayed as
+      // the last page left them: white over a pale page in the light theme
+      // after coming back from a title. Set them for the theme.
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+            .copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: scaffold,
+      );
+    }
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.f5): () => refresh(),
@@ -395,3 +443,8 @@ class _HomeRefreshButtonState extends State<_HomeRefreshButton>
     );
   }
 }
+
+/// Whether Home floats a menu button over its top-left corner: on a phone,
+/// which has no rail and Home no app bar.
+bool _floatingMenu(BuildContext context) =>
+    MediaQuery.of(context).size.shortestSide < 600 && !isTvDevice;

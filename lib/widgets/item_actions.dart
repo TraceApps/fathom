@@ -9,7 +9,9 @@ import '../state/library_providers.dart';
 import '../state/preferences.dart';
 import '../state/providers.dart';
 import '../state/session_controller.dart';
+import '../state/audio_player.dart' show audioControllerProvider;
 import '../state/watchlist.dart';
+import 'watchlist_toggle.dart';
 import 'add_to_playlist.dart';
 import 'context_menu.dart';
 import 'series_download_sheet.dart';
@@ -88,13 +90,6 @@ Future<void> showItemActionsMenu(
       item.isSeries ||
       item.type == 'Season';
 
-  String deleteLabel() {
-    if (item.isSeries) return l.actionDeleteSeries;
-    if (item.isEpisode) return l.actionDeleteEpisode;
-    if (item.type == 'Season') return l.actionDeleteSeason;
-    if (item.type == 'Movie') return l.actionDeleteMovie;
-    return l.commonDelete;
-  }
 
   final actions = <ContextMenuAction>[];
   if (isPlayable) {
@@ -103,7 +98,12 @@ Future<void> showItemActionsMenu(
           ? Icons.play_circle_outline_rounded
           : Icons.play_arrow_rounded,
       label: item.canResume ? l.detailResume : l.commonPlay,
-      onTap: () => context.push('/player', extra: item),
+      // A song goes to the music player, not the video one.
+      onTap: item.isAudio
+          ? () => container
+              .read(audioControllerProvider.notifier)
+              .playQueue([item], 0)
+          : () => context.push('/player', extra: item),
     ));
   }
   if (fromGrid && onOpenDetails != null) {
@@ -120,24 +120,33 @@ Future<void> showItemActionsMenu(
       onTap: onSelect,
     ));
   }
-  actions.add(ContextMenuAction(
-    icon: item.userData.played
-        ? Icons.check_circle_rounded
-        : Icons.check_circle_outline_rounded,
-    label: item.userData.played ? l.detailMarkUnwatched : l.detailMarkWatched,
-    onTap: () => _mutate(messenger, () async {
-      final s = container.read(sessionControllerProvider).asData?.value;
-      if (s == null) return;
-      await container.read(jellyfinClientProvider).setPlayed(
-            baseUrl: s.baseUrl,
-            userId: s.userId,
-            token: s.accessToken,
-            itemId: item.id,
-            played: !item.userData.played,
-          );
-      _invalidateLists(container, item);
-    }),
-  ));
+  // People, artists and playlists aren't watched or added to a playlist:
+  // only favorited. Music isn't "watched" either.
+  final isMedia =
+      !const {'Person', 'MusicArtist', 'Playlist'}.contains(item.type);
+  final isWatched =
+      isMedia && !item.isAudio && !const {'MusicAlbum'}.contains(item.type);
+  if (isWatched) {
+    actions.add(ContextMenuAction(
+      icon: item.userData.played
+          ? Icons.check_circle_rounded
+          : Icons.check_circle_outline_rounded,
+      label:
+          item.userData.played ? l.detailMarkUnwatched : l.detailMarkWatched,
+      onTap: () => _mutate(messenger, () async {
+        final s = container.read(sessionControllerProvider).asData?.value;
+        if (s == null) return;
+        await container.read(jellyfinClientProvider).setPlayed(
+              baseUrl: s.baseUrl,
+              userId: s.userId,
+              token: s.accessToken,
+              itemId: item.id,
+              played: !item.userData.played,
+            );
+        _invalidateLists(container, item);
+      }),
+    ));
+  }
   // From the row itself, anything in it can go. Elsewhere, only something that
   // actually has a resume point (live channels carry a position too, but they
   // aren't in that row).
@@ -186,30 +195,34 @@ Future<void> showItemActionsMenu(
             favorite: !item.userData.isFavorite,
           );
       _invalidateLists(container, item);
+      showSnackOn(
+        messenger,
+        item.userData.isFavorite ? l.favoriteRemoved : l.favoriteAdded,
+        kind: SnackKind.success,
+      );
     }),
   ));
-  final inWatchlist =
-      container.read(watchlistProvider.notifier).isInWatchlist(item.id);
-  actions.add(ContextMenuAction(
-    icon: inWatchlist ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-    label:
-        inWatchlist ? l.detailRemoveFromWatchlist : l.detailAddToWatchlist,
-    color: inWatchlist ? cs.primary : null,
-    onTap: () => _mutate(messenger, () async {
-      final watchlist = container.read(watchlistProvider.notifier);
-      if (watchlist.isInWatchlist(item.id)) {
-        await watchlist.remove(item.id);
-      } else {
-        await watchlist.add(item);
-      }
-    }),
-  ));
-  actions.add(ContextMenuAction(
-    icon: Icons.playlist_add_rounded,
-    label: l.detailAddToPlaylist,
-    onTap: () => showAddToPlaylistSheet(context, ref,
-        itemIds: [item.id], label: item.name),
-  ));
+  final watchlist =
+      container.read(watchlistProvider).asData?.value ?? const <BaseItemDto>[];
+  if (hasWatchlistToggle(watchlist, item)) {
+    final inWatchlist = inWatchlistFor(watchlist, item);
+    actions.add(ContextMenuAction(
+      icon:
+          inWatchlist ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+      label: watchlistToggleLabel(l, watchlist, item),
+      color: inWatchlist ? cs.primary : null,
+      onTap: () => toggleWatchlist(messenger, l,
+          container.read(watchlistProvider.notifier), watchlist, item),
+    ));
+  }
+  if (isMedia) {
+    actions.add(ContextMenuAction(
+      icon: Icons.playlist_add_rounded,
+      label: l.detailAddToPlaylist,
+      onTap: () => showAddToPlaylistSheet(context, ref,
+          itemIds: [item.id], label: item.name),
+    ));
+  }
   if (isDownloadable) {
     final downloads =
         container.read(downloadsProvider).asData?.value ?? const {};
@@ -287,7 +300,7 @@ Future<void> showItemActionsMenu(
   if (canDelete) {
     actions.add(ContextMenuAction(
       icon: Icons.delete_outline_rounded,
-      label: deleteLabel(),
+      label: deleteLabelFor(l, item),
       color: cs.error,
       onTap: () =>
           _confirmAndDelete(context, container, messenger, item, onDeleted),
@@ -381,4 +394,15 @@ void _invalidateLists(ProviderContainer container, BaseItemDto item) {
     container.invalidate(episodesProvider(seriesId));
     container.invalidate(nextUpProvider(seriesId));
   }
+}
+
+/// What Delete is called for [item] in a menu: it names what goes ("Delete
+/// Series" takes every episode with it). The same on a card's menu and on
+/// the title's own page.
+String deleteLabelFor(AppLocalizations l, BaseItemDto item) {
+  if (item.isSeries) return l.actionDeleteSeries;
+  if (item.isEpisode) return l.actionDeleteEpisode;
+  if (item.type == 'Season') return l.actionDeleteSeason;
+  if (item.type == 'Movie') return l.actionDeleteMovie;
+  return l.commonDelete;
 }

@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../widgets/tv_keyboard.dart';
+import '../../api/error_text.dart';
 import '../../api/jellyfin_client.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../models/session.dart';
 import '../../state/providers.dart';
 import '../../state/session_controller.dart';
+import '../../widgets/page_width.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/app_snack.dart';
 import '../../widgets/app_spinner.dart';
@@ -50,7 +53,7 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
       final cfg = await load(client, session);
       if (mounted) setState(() => draft = cfg);
     } catch (e) {
-      if (mounted) setState(() => loadError = '$e');
+      if (mounted) setState(() => loadError = errorText(e));
     }
   }
 
@@ -83,8 +86,8 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
             })
           : draft == null
               ? const Center(child: AppSpinner())
-              : ListView(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+              : PageWidth(builder: (_, inset) => ListView(
+                  padding: pageInsets(inset, const EdgeInsets.symmetric(vertical: 8)),
                   children: [
                     ...fields(context),
                     const SizedBox(height: 24),
@@ -102,7 +105,7 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
                     ),
                     const SizedBox(height: 24),
                   ],
-                ),
+                )),
     );
   }
 
@@ -111,7 +114,7 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
   Widget textField(String key, String label, {String? hint}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      child: TextFormField(
+      child: TvField(label: label, child: TextFormField(
         initialValue: '${draft![key] ?? ''}',
         decoration: InputDecoration(
           labelText: label,
@@ -119,14 +122,14 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
           border: const OutlineInputBorder(),
         ),
         onChanged: (v) => draft![key] = v,
-      ),
+      )),
     );
   }
 
   Widget intField(String key, String label) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      child: TextFormField(
+      child: TvField(label: label, child: TextFormField(
         initialValue: '${draft![key] ?? ''}',
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -138,7 +141,7 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
           final n = int.tryParse(v);
           if (n != null) draft![key] = n;
         },
-      ),
+      )),
     );
   }
 
@@ -172,13 +175,35 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
     );
   }
 
+  /// A choice stored as a number (written back as one, not as text).
+  Widget intDropdownField(String key, String label, Map<int, String> options) {
+    final raw = draft![key];
+    final current = raw is num ? raw.toInt() : int.tryParse('$raw');
+    final value = options.containsKey(current) ? current : options.keys.first;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+      child: DropdownButtonFormField<int>(
+        initialValue: value,
+        decoration: InputDecoration(
+            labelText: label, border: const OutlineInputBorder()),
+        items: [
+          for (final e in options.entries)
+            DropdownMenuItem(value: e.key, child: Text(e.value)),
+        ],
+        onChanged: (v) {
+          if (v != null) setState(() => draft![key] = v);
+        },
+      ),
+    );
+  }
+
   /// A comma-separated list of strings stored as a JSON array (e.g. known
   /// proxies, LAN subnets, published URIs).
   Widget strListField(String key, String label, {String? hint}) {
     final current = (draft![key] as List?)?.join(', ') ?? '';
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      child: TextFormField(
+      child: TvField(label: label, child: TextFormField(
         initialValue: current,
         decoration: InputDecoration(
             labelText: label, hintText: hint, border: const OutlineInputBorder()),
@@ -189,7 +214,7 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
               .where((e) => e.isNotEmpty)
               .toList();
         },
-      ),
+      )),
     );
   }
 
@@ -217,7 +242,7 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
       {String? hint}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      child: TextFormField(
+      child: TvField(label: label, child: TextFormField(
         initialValue: '${m[key] ?? ''}',
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -227,7 +252,7 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
           final n = int.tryParse(v);
           if (n != null) m[key] = n;
         },
-      ),
+      )),
     );
   }
 
@@ -258,7 +283,7 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
     final current = (m[key] as List?)?.join(', ') ?? '';
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      child: TextFormField(
+      child: TvField(label: label, child: TextFormField(
         initialValue: current,
         decoration: InputDecoration(
             labelText: label, hintText: hint, border: const OutlineInputBorder()),
@@ -270,7 +295,7 @@ abstract class ConfigEditorState<T extends ConsumerStatefulWidget>
               .toList();
           m[key] = list;
         },
-      ),
+      )),
     );
   }
 }

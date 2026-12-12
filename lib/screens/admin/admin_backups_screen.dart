@@ -5,11 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../api/error_text.dart';
 import '../../api/jellyfin_client.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/admin_providers.dart';
 import '../../state/providers.dart';
 import '../../state/session_controller.dart';
+import '../../widgets/page_width.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/app_snack.dart';
 import '../../widgets/app_spinner.dart';
 import '../../widgets/error_view.dart';
@@ -40,7 +43,7 @@ class AdminBackupsScreen extends ConsumerWidget {
       body: backups.when(
         loading: () => const Center(child: AppSpinner()),
         error: (e, _) => ErrorView(
-            message: '$e',
+            message: errorText(e),
             onRetry: () => ref.invalidate(adminBackupsProvider)),
         data: (list) {
           if (list == null) {
@@ -52,8 +55,8 @@ class AdminBackupsScreen extends ConsumerWidget {
               ),
             );
           }
-          return ListView(
-            padding: const EdgeInsets.only(bottom: 96),
+          return PageWidth(builder: (_, inset) => ListView(
+            padding: pageInsets(inset, const EdgeInsets.only(bottom: 96)),
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -61,10 +64,7 @@ class AdminBackupsScreen extends ConsumerWidget {
                     style: TextStyle(color: Theme.of(context).hintColor)),
               ),
               if (list.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Center(child: Text(l.adminBackupsNone)),
-                )
+                EmptyState(icon: Icons.backup_rounded, title: l.adminBackupsNone)
               else
                 for (final b in list) ...[
                   ListTile(
@@ -81,7 +81,7 @@ class AdminBackupsScreen extends ConsumerWidget {
                   const Divider(height: 1),
                 ],
             ],
-          );
+          ));
         },
       ),
     );

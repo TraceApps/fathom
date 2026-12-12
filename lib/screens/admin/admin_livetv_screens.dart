@@ -6,10 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../api/error_text.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/admin_providers.dart';
 import '../../state/providers.dart';
 import '../../state/session_controller.dart';
+import '../../widgets/page_width.dart';
+import '../../widgets/format.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/tv_keyboard.dart';
 import '../../widgets/ui_common.dart';
@@ -188,7 +192,8 @@ class AdminLiveTvScreen extends ConsumerWidget {
     final ok = await confirm(context,
         title: l.adminRemoveConfirm(what),
         message: l.adminRemoveFromServerBody,
-        confirmLabel: l.commonRemove);
+        confirmLabel: l.commonRemove,
+        destructive: true);
     if (!ok) return;
     try {
       await onDelete();
@@ -231,7 +236,7 @@ class AdminLiveTvScreen extends ConsumerWidget {
         body: info.when(
           loading: () => const Center(child: AppSpinner()),
           error: (e, _) => ErrorView(
-              message: '$e',
+              message: errorText(e),
               onRetry: () => ref.invalidate(adminLiveTvInfoProvider)),
           data: (m) {
             final tuners = (m['TunerHosts'] as List?)
@@ -255,7 +260,7 @@ class AdminLiveTvScreen extends ConsumerWidget {
                     for (final t in tuners)
                       ListTile(
                         leading: const Icon(Icons.settings_input_antenna_rounded),
-                        title: Text('${t['FriendlyName'] ?? t['Url'] ?? '—'}'),
+                        title: Text('${t['FriendlyName'] ?? t['Url'] ?? '-'}'),
                         subtitle: Text(
                             '${_tunerType(l, t['Type'])}  ·  ${t['Url'] ?? ''}',
                             maxLines: 1,
@@ -358,12 +363,13 @@ class AdminLiveTvScreen extends ConsumerWidget {
         ),
         Expanded(
           child: items.isEmpty
-              ? Center(child: Text(empty))
-              : ListView.separated(
+              ? EmptyState(icon: Icons.live_tv_rounded, title: empty)
+              : PageWidth(builder: (c, inset) => ListView.separated(
+                  padding: pageInsetsSafe(c, inset),
                   itemCount: items.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (_, i) => items[i],
-                ),
+                )),
         ),
       ],
     );
@@ -413,7 +419,7 @@ class _RecordingOptionsState extends ConsumerState<_RecordingOptions> {
   // using the default underline input, which read as a less-finished screen.
   Widget _num(String label, String key, {String? helper}) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-        child: TextFormField(
+        child: TvField(label: label, child: TextFormField(
           initialValue: '${_draft[key] ?? ''}',
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
@@ -421,19 +427,19 @@ class _RecordingOptionsState extends ConsumerState<_RecordingOptions> {
               helperText: helper,
               border: const OutlineInputBorder()),
           onChanged: (v) => _draft[key] = int.tryParse(v) ?? _draft[key],
-        ),
+        )),
       );
 
   Widget _text(String label, String key, {String? hint}) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-        child: TextFormField(
+        child: TvField(label: label, child: TextFormField(
           initialValue: '${_draft[key] ?? ''}',
           decoration: InputDecoration(
               labelText: label,
               hintText: hint,
               border: const OutlineInputBorder()),
           onChanged: (v) => _draft[key] = v.trim().isEmpty ? null : v.trim(),
-        ),
+        )),
       );
 
   Widget _toggle(String label, String key) => SwitchListTile(
@@ -446,8 +452,8 @@ class _RecordingOptionsState extends ConsumerState<_RecordingOptions> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
+    return PageWidth(builder: (_, inset) => ListView(
+      padding: pageInsets(inset, const EdgeInsets.fromLTRB(0, 8, 0, 24)),
       children: [
         SettingsSectionHeader(l.adminSectionGuide, first: true),
         _num(l.adminGuideDays, 'GuideDays',
@@ -478,13 +484,40 @@ class _RecordingOptionsState extends ConsumerState<_RecordingOptions> {
           ),
         ),
       ],
-    );
+    ));
   }
 }
 
 /// DVR: scheduled recordings, series rules, and completed recordings.
 class AdminDvrScreen extends ConsumerWidget {
   const AdminDvrScreen({super.key});
+
+  /// Asks, then does it, and says so when the server refuses: each of these
+  /// used to go on one press, and fail in silence.
+  Future<void> _asking(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String label,
+    String? keepLabel,
+    required Future<void> Function() run,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await confirm(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: label,
+      cancelLabel: keepLabel,
+      destructive: true,
+    );
+    if (!ok) return;
+    try {
+      await run();
+    } catch (e) {
+      showErrorOn(messenger, e);
+    }
+  }
 
   Future<void> _cancelTimer(WidgetRef ref, String id) async {
     final s = ref.read(sessionControllerProvider).asData?.value;
@@ -530,23 +563,23 @@ class AdminDvrScreen extends ConsumerWidget {
         content: Row(
           children: [
             Expanded(
-              child: TextField(
+              child: TvField(child: TextField(
                 controller: pre,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
                     labelText: l.adminStartBefore, suffixText: 'min'),
-              ),
+              )),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: TextField(
+              child: TvField(child: TextField(
                 controller: post,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
                     labelText: l.adminStopAfter, suffixText: 'min'),
-              ),
+              )),
             ),
           ],
         ),
@@ -606,13 +639,20 @@ class AdminDvrScreen extends ConsumerWidget {
               tile: (t) => ListTile(
                 leading: const Icon(Icons.fiber_manual_record_rounded,
                     color: Colors.red),
-                title: Text('${t['Name'] ?? '—'}'),
-                subtitle: Text(_timerSubtitle(t),
+                title: Text('${t['Name'] ?? '-'}'),
+                subtitle: Text(_timerSubtitle(context, t),
                     maxLines: 1, overflow: TextOverflow.ellipsis),
                 trailing: IconButton(
                   tooltip: l.commonCancel,
                   icon: const Icon(Icons.delete_outline_rounded),
-                  onPressed: () => _cancelTimer(ref, '${t['Id'] ?? ''}'),
+                  onPressed: () => _asking(
+                    context,
+                    title: l.adminCancelRecordingTitle,
+                    message: l.adminCancelRecordingBody('${t['Name'] ?? ''}'),
+                    label: l.detailCancelRecording,
+                    keepLabel: l.adminKeepRecording,
+                    run: () => _cancelTimer(ref, '${t['Id'] ?? ''}'),
+                  ),
                 ),
               ),
             ),
@@ -623,7 +663,7 @@ class AdminDvrScreen extends ConsumerWidget {
               onInvalidate: () => ref.invalidate(adminSeriesTimersProvider),
               tile: (t) => ListTile(
                 leading: const Icon(Icons.repeat_rounded),
-                title: Text('${t['Name'] ?? '—'}'),
+                title: Text('${t['Name'] ?? '-'}'),
                 subtitle: Text(l.adminSeriesPad(
                     ((t['PrePaddingSeconds'] as num?)?.toInt() ?? 0) ~/ 60,
                     ((t['PostPaddingSeconds'] as num?)?.toInt() ?? 0) ~/ 60)),
@@ -631,24 +671,37 @@ class AdminDvrScreen extends ConsumerWidget {
                 trailing: IconButton(
                   tooltip: l.commonDelete,
                   icon: const Icon(Icons.delete_outline_rounded),
-                  onPressed: () => _cancelSeries(ref, '${t['Id'] ?? ''}'),
+                  onPressed: () => _asking(
+                    context,
+                    title: l.adminDeleteSeriesRuleTitle,
+                    message: l.adminDeleteSeriesRuleBody('${t['Name'] ?? ''}'),
+                    label: l.commonDelete,
+                    run: () => _cancelSeries(ref, '${t['Id'] ?? ''}'),
+                  ),
                 ),
               ),
             ),
-            _RecordedTab(onDelete: (id) => _deleteRecording(ref, id)),
+            _RecordedTab(
+              onDelete: (id, name) => _asking(
+                context,
+                title: l.adminDeleteRecordingTitle,
+                message: l.adminDeleteRecordingBody(name),
+                label: l.commonDelete,
+                run: () => _deleteRecording(ref, id),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  static String _timerSubtitle(Map<String, dynamic> t) {
-    final start = DateTime.tryParse('${t['StartDate'] ?? ''}')?.toLocal();
+  static String _timerSubtitle(BuildContext context, Map<String, dynamic> t) {
+    final start = DateTime.tryParse('${t['StartDate'] ?? ''}');
     final chan = '${t['ChannelName'] ?? ''}';
     final when = start == null
         ? ''
-        : '${start.month}/${start.day} '
-            '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
+        : shortDateTime(context, start);
     return [chan, when].where((x) => x.isNotEmpty).join('  ·  ');
   }
 
@@ -661,16 +714,17 @@ class AdminDvrScreen extends ConsumerWidget {
   }) {
     return async.when(
       loading: () => const Center(child: AppSpinner()),
-      error: (e, _) => ErrorView(message: '$e', onRetry: onInvalidate),
+      error: (e, _) => ErrorView(message: errorText(e), onRetry: onInvalidate),
       data: (list) => list.isEmpty
-          ? Center(child: Text(empty))
+          ? EmptyState(icon: Icons.live_tv_rounded, title: empty)
           : RefreshIndicator(
               onRefresh: () async => onInvalidate(),
-              child: ListView.separated(
+              child: PageWidth(builder: (c, inset) => ListView.separated(
+                padding: pageInsetsSafe(c, inset),
                 itemCount: list.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (_, i) => tile(list[i]),
-              ),
+              )),
             ),
     );
   }
@@ -679,7 +733,7 @@ class AdminDvrScreen extends ConsumerWidget {
 /// The Recorded tab of the DVR screen: completed recordings, playable and
 /// deletable.
 class _RecordedTab extends ConsumerWidget {
-  final void Function(String id) onDelete;
+  final void Function(String id, String name) onDelete;
   const _RecordedTab({required this.onDelete});
 
   @override
@@ -689,13 +743,14 @@ class _RecordedTab extends ConsumerWidget {
     return async.when(
       loading: () => const Center(child: AppSpinner()),
       error: (e, _) => ErrorView(
-          message: '$e',
+          message: errorText(e),
           onRetry: () => ref.invalidate(adminRecordingsProvider)),
       data: (list) => list.isEmpty
-          ? Center(child: Text(l.adminNoRecordings))
+          ? EmptyState(icon: Icons.videocam_rounded, title: l.adminNoRecordings)
           : RefreshIndicator(
               onRefresh: () async => ref.invalidate(adminRecordingsProvider),
-              child: ListView.separated(
+              child: PageWidth(builder: (c, inset) => ListView.separated(
+                padding: pageInsetsSafe(c, inset),
                 itemCount: list.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (_, i) {
@@ -711,11 +766,11 @@ class _RecordedTab extends ConsumerWidget {
                     trailing: IconButton(
                       tooltip: l.commonDelete,
                       icon: const Icon(Icons.delete_outline_rounded),
-                      onPressed: () => onDelete(r.id),
+                      onPressed: () => onDelete(r.id, r.name),
                     ),
                   );
                 },
-              ),
+              )),
             ),
     );
   }
@@ -815,7 +870,7 @@ class _SchedulesDirectDialogState
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = errorText(e);
           _busy = false;
         });
       }
@@ -852,7 +907,7 @@ class _SchedulesDirectDialogState
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = errorText(e);
           _busy = false;
         });
       }
@@ -877,7 +932,7 @@ class _SchedulesDirectDialogState
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = errorText(e);
           _busy = false;
         });
       }

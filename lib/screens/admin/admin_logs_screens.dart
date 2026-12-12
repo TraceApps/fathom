@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../api/error_text.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/admin_providers.dart';
 import '../../state/providers.dart';
 import '../../state/session_controller.dart';
+import '../../widgets/page_width.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/app_spinner.dart';
 import '../../api/jellyfin_client.dart';
@@ -25,11 +28,12 @@ class AdminLogsScreen extends ConsumerWidget {
       body: logs.when(
         loading: () => const Center(child: AppSpinner()),
         error: (e, _) => ErrorView(
-            message: '$e',
+            message: errorText(e),
             onRetry: () => ref.invalidate(adminLogFilesProvider)),
         data: (list) => list.isEmpty
-            ? Center(child: Text(l.adminNoLogFiles))
-            : ListView.separated(
+            ? EmptyState(icon: Icons.article_outlined, title: l.adminNoLogFiles)
+            : PageWidth(builder: (c, inset) => ListView.separated(
+                padding: pageInsetsSafe(c, inset),
                 itemCount: list.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, i) {
@@ -45,7 +49,7 @@ class AdminLogsScreen extends ConsumerWidget {
                         context.push('/admin/logs/view', extra: name),
                   );
                 },
-              ),
+              )),
       ),
     );
   }
@@ -77,7 +81,7 @@ class _AdminLogViewState extends ConsumerState<AdminLogViewScreen> {
           baseUrl: s.baseUrl, token: s.accessToken, name: widget.name);
       if (mounted) setState(() => _content = text);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = errorText(e));
     }
   }
 

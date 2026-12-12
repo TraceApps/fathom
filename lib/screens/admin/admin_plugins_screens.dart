@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../api/error_text.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/admin_providers.dart';
 import '../../state/library_providers.dart';
 import '../../state/providers.dart';
 import '../../state/session_controller.dart';
+import '../../widgets/page_width.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/tv_keyboard.dart';
 import '../../widgets/ui_common.dart';
@@ -62,7 +65,8 @@ class _InstalledPlugins extends ConsumerWidget {
     final ok = await confirm(context,
         title: l.adminUninstallConfirm(name),
         message: l.adminUninstallBody,
-        confirmLabel: l.adminUninstall);
+        confirmLabel: l.adminUninstall,
+        destructive: true);
     if (!ok) return;
     try {
       await ref.read(jellyfinClientProvider).uninstallPlugin(
@@ -86,18 +90,19 @@ class _InstalledPlugins extends ConsumerWidget {
     return plugins.when(
       loading: () => const Center(child: AppSpinner()),
       error: (e, _) => ErrorView(
-          message: '$e', onRetry: () => ref.invalidate(adminPluginsProvider)),
+          message: errorText(e), onRetry: () => ref.invalidate(adminPluginsProvider)),
       data: (list) => list.isEmpty
-          ? Center(child: Text(l.adminNoPlugins))
+          ? EmptyState(icon: Icons.extension_rounded, title: l.adminNoPlugins)
           : RefreshIndicator(
               onRefresh: () async => ref.invalidate(adminPluginsProvider),
-              child: ListView.separated(
+              child: PageWidth(builder: (c, inset) => ListView.separated(
+                padding: pageInsetsSafe(c, inset),
                 itemCount: list.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, i) {
                   final p = list[i];
                   final id = '${p['Id'] ?? ''}';
-                  final name = '${p['Name'] ?? '—'}';
+                  final name = '${p['Name'] ?? '-'}';
                   return ListTile(
                     leading: _pluginLogo(
                       context,
@@ -128,7 +133,7 @@ class _InstalledPlugins extends ConsumerWidget {
                         context.push('/admin/plugins/installed', extra: p),
                   );
                 },
-              ),
+              )),
             ),
     );
   }
@@ -160,7 +165,7 @@ class _PluginCatalog extends ConsumerWidget {
     return packages.when(
       loading: () => const Center(child: AppSpinner()),
       error: (e, _) => ErrorView(
-          message: '$e', onRetry: () => ref.invalidate(adminPackagesProvider)),
+          message: errorText(e), onRetry: () => ref.invalidate(adminPackagesProvider)),
       data: (list) => list.isEmpty
           ? Center(
               child: Padding(
@@ -171,12 +176,13 @@ class _PluginCatalog extends ConsumerWidget {
             ))
           : RefreshIndicator(
               onRefresh: () async => ref.invalidate(adminPackagesProvider),
-              child: ListView.separated(
+              child: PageWidth(builder: (c, inset) => ListView.separated(
+                padding: pageInsetsSafe(c, inset),
                 itemCount: list.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, i) {
                   final p = list[i];
-                  final name = '${p['name'] ?? '—'}';
+                  final name = '${p['name'] ?? '-'}';
                   final guid = '${p['guid'] ?? ''}';
                   final overview = '${p['overview'] ?? p['description'] ?? ''}';
                   final imageUrl = '${p['imageUrl'] ?? ''}';
@@ -209,7 +215,7 @@ class _PluginCatalog extends ConsumerWidget {
                         context.push('/admin/plugins/package', extra: p),
                   );
                 },
-              ),
+              )),
             ),
     );
   }
@@ -287,7 +293,7 @@ class _PluginRepositories extends ConsumerWidget {
     return repos.when(
       loading: () => const Center(child: AppSpinner()),
       error: (e, _) => ErrorView(
-          message: '$e',
+          message: errorText(e),
           onRetry: () => ref.invalidate(adminRepositoriesProvider)),
       data: (list) => Scaffold(
         floatingActionButton: FloatingActionButton.extended(
@@ -296,15 +302,16 @@ class _PluginRepositories extends ConsumerWidget {
           label: Text(l.adminAddRepository),
         ),
         body: list.isEmpty
-            ? Center(child: Text(l.adminNoRepositories))
-            : ListView.separated(
+            ? EmptyState(icon: Icons.source_rounded, title: l.adminNoRepositories)
+            : PageWidth(builder: (c, inset) => ListView.separated(
+                padding: pageInsetsSafe(c, inset),
                 itemCount: list.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, i) {
                   final r = list[i];
                   return ListTile(
                     leading: const Icon(Icons.cloud_outlined),
-                    title: Text('${r['Name'] ?? r['Url'] ?? '—'}'),
+                    title: Text('${r['Name'] ?? r['Url'] ?? '-'}'),
                     subtitle: Text('${r['Url'] ?? ''}',
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: IconButton(
@@ -317,7 +324,7 @@ class _PluginRepositories extends ConsumerWidget {
                     ),
                   );
                 },
-              ),
+              )),
       ),
     );
   }
@@ -483,7 +490,7 @@ class _AdminInstalledPluginState
     }
     if (value is num) {
       final c = _ctrl(key, '$value');
-      return TextField(
+      return TvField(child: TextField(
         controller: c,
         keyboardType:
             TextInputType.numberWithOptions(decimal: value is double),
@@ -493,16 +500,16 @@ class _AdminInstalledPluginState
           final n = value is int ? int.tryParse(t) : num.tryParse(t);
           if (n != null) _cfg[key] = n;
         },
-      );
+      ));
     }
     if (value is String) {
       final c = _ctrl(key, value);
-      return TextField(
+      return TvField(child: TextField(
         controller: c,
         decoration: InputDecoration(
             labelText: label, border: const OutlineInputBorder()),
         onChanged: (t) => _cfg[key] = t,
-      );
+      ));
     }
     if (value is List &&
         value.every((e) => e is String || e is num || e is bool)) {
@@ -554,12 +561,12 @@ class _AdminInstalledPluginState
         Row(
           children: [
             Expanded(
-              child: TextField(
+              child: TvField(child: TextField(
                 controller: add,
                 decoration: const InputDecoration(
                     isDense: true, border: OutlineInputBorder()),
                 onSubmitted: (_) => addEntry(),
-              ),
+              )),
             ),
             const SizedBox(width: 8),
             TextButton(onPressed: addEntry, child: Text(l.commonAdd)),
@@ -583,7 +590,7 @@ class _AdminInstalledPluginState
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
         const SizedBox(height: 6),
-        TextField(
+        TvField(child: TextField(
           controller: c,
           minLines: 2,
           maxLines: 10,
@@ -596,7 +603,7 @@ class _AdminInstalledPluginState
               // Keep the last valid value until the JSON parses again.
             }
           },
-        ),
+        )),
       ],
     );
   }
@@ -610,7 +617,8 @@ class _AdminInstalledPluginState
     final ok = await confirm(context,
         title: l.adminUninstallConfirm(_name),
         message: l.adminUninstallBody,
-        confirmLabel: l.adminUninstall);
+        confirmLabel: l.adminUninstall,
+        destructive: true);
     if (!ok) return;
     try {
       await ref.read(jellyfinClientProvider).uninstallPlugin(
@@ -632,8 +640,8 @@ class _AdminInstalledPluginState
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(_name)),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      body: PageWidth(builder: (_, inset) => ListView(
+        padding: pageInsets(inset, const EdgeInsets.all(20)),
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -717,13 +725,13 @@ class _AdminInstalledPluginState
             ),
             const SizedBox(height: 12),
             if (_rawMode)
-              TextField(
+              TvField(child: TextField(
                 controller: _json,
                 minLines: 6,
                 maxLines: 24,
                 style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
                 decoration: const InputDecoration(border: OutlineInputBorder()),
-              )
+              ))
             else
               _configForm(theme, l),
             const SizedBox(height: 12),
@@ -751,7 +759,7 @@ class _AdminInstalledPluginState
                 side: BorderSide(color: theme.colorScheme.error)),
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -878,8 +886,8 @@ class AdminPackageScreen extends ConsumerWidget {
     final versions = (package['versions'] as List?) ?? const [];
     return Scaffold(
       appBar: AppBar(title: Text(name)),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      body: PageWidth(builder: (_, inset) => ListView(
+        padding: pageInsets(inset, const EdgeInsets.all(20)),
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -951,7 +959,7 @@ class AdminPackageScreen extends ConsumerWidget {
               ),
           ],
         ],
-      ),
+      )),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../routing/nav_destinations.dart';
 import '../state/preferences.dart';
+import '../widgets/page_width.dart';
 import '../widgets/reorder.dart';
 
 /// Reorder the sidebar / bottom-bar destinations and hide the ones you don't
@@ -23,28 +24,24 @@ class NavigationLayoutScreen extends ConsumerWidget {
     // matches the sidebar). Hidden ones still appear (with their switch off) so
     // they can be brought back.
     final available = availableNavDestinations(ref, l);
-    final byRoute = {for (final d in available) d.route: d};
-    final ordered = <NavDest>[
-      for (final route in p.navOrder)
-        if (byRoute.containsKey(route)) byRoute[route]!,
-      for (final d in available)
-        if (!p.navOrder.contains(d.route)) d,
-    ];
+    final ordered = sortNavDestinations(available, p.navOrder);
     final hidden = p.navHidden.toSet();
 
     return Scaffold(
       appBar: AppBar(title: Text(l.navLayoutTitle)),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(l.navLayoutSubtitle,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          PageHeader(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text(l.navLayoutSubtitle,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            ),
           ),
           Expanded(
-            child: ReorderableListView(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+            child: PageWidth(builder: (_, inset) => ReorderableListView(
+              padding: pageInsets(inset, const EdgeInsets.symmetric(vertical: 8)),
               // We draw our own single handle on the LEFT; without this the list
               // also adds default handles on the right (two handles per row).
               buildDefaultDragHandles: false,
@@ -67,12 +64,30 @@ class NavigationLayoutScreen extends ConsumerWidget {
                           color: dragGripColor(context)),
                       title: Row(
                         children: [
-                          Icon(d.icon, size: 20),
+                          navDestIcon(
+                            d,
+                            color: IconTheme.of(context).color ??
+                                Theme.of(context).colorScheme.onSurface,
+                            size: 20,
+                          ),
                           const SizedBox(width: 12),
                           Expanded(child: Text(d.label)),
                         ],
                       ),
-                      trailing: Switch(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TvMoveButtons(
+                            index: i,
+                            count: ordered.length,
+                            onMove: (from, to) {
+                              final routes =
+                                  ordered.map((d) => d.route).toList();
+                              routes.insert(to, routes.removeAt(from));
+                              c.edit((x) => x.copyWith(navOrder: routes));
+                            },
+                          ),
+                          Switch(
                         // Home can't be hidden (nav must always have a home).
                         value: d.fixed || !hidden.contains(d.route),
                         onChanged: d.fixed
@@ -88,10 +103,12 @@ class NavigationLayoutScreen extends ConsumerWidget {
                                     x.copyWith(navHidden: next.toList()));
                               },
                       ),
+                        ],
+                      ),
                     ),
                   ),
               ],
-            ),
+            )),
           ),
         ],
       ),

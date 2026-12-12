@@ -1,11 +1,11 @@
 site_name: Fathom
 site_description: >-
-  An all-in-one desktop client for Jellyfin, with a built-in YouTube client,
-  Seerr requests, and internet radio.
-site_url: https://fathom-media.github.io/fathom/
-repo_url: https://github.com/Fathom-Media/fathom
-repo_name: Fathom-Media/fathom
-edit_uri: edit/main/docs/
+  An all-in-one Jellyfin client for desktop and Android, with Seerr requests,
+  a built-in YouTube client, Sonarr, Radarr and Lidarr, and internet radio.
+site_url: https://traceapps.github.io/fathom/
+repo_url: https://github.com/TraceApps/fathom
+repo_name: TraceApps/fathom
+edit_uri: edit/dev/docs/
 copyright: Fathom is free software under the GNU AGPL-3.0 license.
 
 theme:
@@ -76,7 +76,7 @@ nav:
       - Updates and channels: updates.md
       - Backup and restore: backup.md
   - Features:
-      - Library and player: features.md
+      - Features: features.md
       - YouTube: youtube.md
   - Help:
       - Troubleshooting: troubleshooting.md

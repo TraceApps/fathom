@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fathom/l10n/generated/app_localizations.dart';
 import 'package:fathom/services/sponsorblock.dart';
+import 'package:flutter/widgets.dart';
 
 /// Serves a canned response so the parsing is tested without the network.
 class _Adapter implements HttpClientAdapter {
@@ -30,6 +32,22 @@ SponsorBlock clientFor(_Adapter a) =>
     SponsorBlock(dio: Dio()..httpClientAdapter = a);
 
 void main() {
+  // The names show in Settings, on the skip button and in the skipped message,
+  // so they come from the translations, in every language the app has.
+  test('every category has its own translated name and description', () {
+    for (final code in ['en', 'sv']) {
+      final l = lookupAppLocalizations(Locale(code));
+      final names = {for (final c in SponsorCategory.values) c.label(l)};
+      final notes = {for (final c in SponsorCategory.values) c.description(l)};
+      expect(names, hasLength(SponsorCategory.values.length), reason: code);
+      expect(notes, hasLength(SponsorCategory.values.length), reason: code);
+      expect(names.every((n) => n.trim().isNotEmpty), isTrue, reason: code);
+    }
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(SponsorCategory.musicOfftopic.label(en), 'Non-Music');
+    expect(SponsorCategory.sponsor.description(en), 'Paid promotion or a paid ad read');
+  });
+
   // The real shape, copied from a live response.
   const real = '''
 [{"category":"sponsor","actionType":"skip","segment":[64.215,86.885],

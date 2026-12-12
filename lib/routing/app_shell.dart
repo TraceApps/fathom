@@ -1,34 +1,44 @@
 import 'dart:async';
 
+import 'item_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../api/jellyfin_client.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../models/base_item.dart';
+import '../services/resilient_secure_storage.dart';
+import '../theme/app_theme.dart' show kInlineButtonStyle;
 import '../services/tv_mode.dart';
+import '../state/watchlist.dart';
 import '../state/audio_player.dart';
 import '../state/library_providers.dart';
 import '../state/notifications_controller.dart';
 import '../state/preferences.dart';
 import '../state/providers.dart';
+import '../services/arr_background.dart';
+import '../state/arr_event_watcher.dart';
 import '../state/seerr_request_watcher.dart';
+import '../models/server_connection.dart';
 import '../state/session_controller.dart';
+import '../state/session_expiry.dart';
 import '../state/syncplay.dart';
 import '../state/ui_providers.dart';
 import '../state/updates.dart';
+import '../widgets/checked_menu_item.dart';
 import '../widgets/window_frame.dart';
 import '../widgets/tv_focus.dart';
 import '../widgets/tv_keyboard.dart';
 import 'nav_destinations.dart';
+import '../widgets/seerr_icon.dart';
 import '../widgets/glass.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/download_pill.dart';
 import '../widgets/update_banner.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/mini_video.dart';
+import '../widgets/sign_out.dart';
 import '../widgets/user_avatar.dart';
 import '../widgets/ui_common.dart';
 import '../widgets/app_snack.dart';
@@ -81,14 +91,16 @@ Widget? mobileDrawerLeading(BuildContext context) {
 /// Genres, Downloads), so those screens are never a dead end. Null on
 /// tablet/desktop, which navigate from the persistent rail.
 Widget? mobileLeading(BuildContext context) {
+  // Whether THIS page was opened over another, not whether anything at all
+  // can be popped: a section's own page redrawn while a title is open over
+  // it (a refresh after playing or favoriting) would otherwise take a Back
+  // arrow and keep it, with nothing behind it to go back to.
+  final pushed = !(ModalRoute.of(context)?.isFirst ?? true);
   // TV: a secondary (pushed) screen shows a focusable Back button; a top-level
   // screen relies on the persistent rail, so no hamburger.
-  if (isTvDevice) {
-    return Navigator.of(context).canPop() ? const BackButton() : null;
-  }
+  if (isTvDevice) return pushed ? const BackButton() : null;
   if (MediaQuery.of(context).size.shortestSide >= 600) return null;
-  if (Navigator.of(context).canPop()) return const BackButton();
-  return const DrawerMenuButton();
+  return pushed ? const BackButton() : const DrawerMenuButton();
 }
 
 /// The hamburger itself: opens the drawer and carries a small badge when there
@@ -125,6 +137,73 @@ class DrawerMenuButton extends ConsumerWidget {
   }
 }
 
+/// Settings and the pages opened from it: the side menu's Settings tile is
+/// lit on all of them.
+const _settingsPages = [
+  '/settings',
+  '/preferences',
+  '/accounts',
+  '/arr-settings',
+  '/connections',
+  '/seerr-settings',
+  '/backup',
+  '/home-layout',
+  '/navigation-layout',
+  '/shortcuts',
+  '/support',
+  '/diagnostics',
+];
+
+/// Where the side menu says you are. A page with a tile of its own lights
+/// that tile, however it was opened; any other page opened over a section (a
+/// title's page, say) leaves that section lit.
+///
+/// The router's matched location stays on the section underneath a pushed
+/// page, which lit Home while Settings was open.
+/// The pages under the side menu's Browse row.
+const _browsePages = ['/playlists', '/genres', '/studios', '/artists'];
+
+/// The tile a TV remote lands on when it comes Left into the side menu: the
+/// one for the page showing, a group's own row for a page under it (a
+/// library under Libraries), and the first plain tile for a page that has
+/// none, so there is always somewhere to land.
+@visibleForTesting
+String navAnchor(String location, List<String> routes) {
+  if (routes.contains('/libraries') &&
+      (location.startsWith('/libraries') || location.startsWith('/library'))) {
+    return '/libraries';
+  }
+  if (routes.contains(navBrowseGroup) &&
+      _browsePages.any(location.startsWith)) {
+    return navBrowseGroup;
+  }
+  final plain = [
+    for (final r in routes)
+      if (r != '/libraries' && r != navBrowseGroup) r,
+  ];
+  for (final r in plain) {
+    if (location.startsWith(r)) return r;
+  }
+  return plain.isEmpty ? routes.first : plain.first;
+}
+
+@visibleForTesting
+String navLocation(GoRouterState state, Iterable<String> routes) {
+  final shown = state.uri.path;
+  if (_settingsPages.any(shown.startsWith)) return '/settings';
+  if (shown.startsWith('/updates') ||
+      shown.startsWith('/notifications') ||
+      // A library, and the pages under Browse: their rows in the menu are
+      // groups, not tiles, so they're not among [routes]. Opened over
+      // another page (as a phone opens them) they lit the page underneath.
+      shown.startsWith('/library') ||
+      _browsePages.any(shown.startsWith) ||
+      routes.any(shown.startsWith)) {
+    return shown;
+  }
+  return state.matchedLocation;
+}
+
 /// Wraps the signed-in content routes with a desktop navigation rail and docks
 /// the mini now-playing bar at the bottom. Full-screen routes (video player,
 /// now-playing, auth) sit outside this.
@@ -140,6 +219,14 @@ class AppShell extends ConsumerWidget {
     // Keep the Seerr request poller alive for the app's lifetime (no-op until
     // Seerr is configured), so request status changes fire notifications.
     ref.watch(seerrRequestWatcherProvider);
+    // What Sonarr, Radarr and Lidarr did, into the bell.
+    ref.watch(arrEventWatcherProvider);
+    // And while Fathom is closed, on Android.
+    ref.watch(arrBackgroundScheduleProvider);
+    // The Watchlist, read as the app opens and kept: a card's menu and a
+    // title's bookmark say whether it's on the list, and before the list had
+    // been opened once they said "Add to Watchlist" for everything.
+    ref.listen(watchlistProvider, (_, _) {});
     // On a TV the bottom mini-player is hard to drive with a remote, so when
     // music actually starts (nothing → a track) open the full Now Playing
     // screen, which is fully D-pad operable. Track-to-track changes don't
@@ -210,6 +297,8 @@ class AppShell extends ConsumerWidget {
         child: Column(
           children: [
             const _OfflineBanner(),
+            const _KeyringBanner(),
+            const _SignInAgainBanner(),
           Expanded(
             child: Stack(
               children: [
@@ -246,22 +335,7 @@ class AppShell extends ConsumerWidget {
                   right: 0,
                   bottom: 0,
                   child: isTvDevice
-                      ? FocusScope(
-                          node: tvContentScope,
-                          // On TV, LEFT with no same-row neighbour escapes to the
-                          // nav rail from ANY screen (grids, lists, detail pages),
-                          // so the rail is never a dead end. Home's rows opt out
-                          // via their own TvFocusRow groups. TvAutofocus (keyed by
-                          // route) gives each fresh screen a focused landing spot.
-                          child: FocusTraversalGroup(
-                            policy: TvContentTraversalPolicy(),
-                            child: TvAutofocus(
-                              key: ValueKey(location),
-                              child: Material(
-                                  color: Colors.transparent, child: child),
-                            ),
-                          ),
-                        )
+                      ? TvContent(location: location, child: child)
                       : FocusTraversalGroup(
                           child: Material(
                               color: Colors.transparent, child: child),
@@ -327,42 +401,49 @@ class NavSidebar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final location = GoRouterState.of(context).matchedLocation;
+    final location = navLocation(
+      GoRouterState.of(context),
+      [for (final d in destinations) d.route],
+    );
     // Prefer the live policy; fall back to the stored session flag while it loads.
     final liveAdmin =
         ref.watch(currentUserProvider).asData?.value?.isAdministrator;
     final storedAdmin =
         ref.watch(sessionControllerProvider).asData?.value?.isAdmin ?? false;
     final isAdmin = liveAdmin ?? storedAdmin;
-    // The rail's D-pad landing tile (tvNavBarNode). Prefer the active
-    // destination, but a pushed route (e.g. /item detail) matches nothing, so
-    // fall back to the first plain tile — never the expandable Libraries group —
-    // so the node is ALWAYS attached and LEFT-from-content reliably reaches the
-    // rail on every screen.
-    final plain = destinations.where((d) => d.route != '/libraries');
-    final navAnchorRoute = plain
-        .firstWhere((d) => location.startsWith(d.route),
-            orElse: () => plain.isEmpty ? destinations.first : plain.first)
-        .route;
+    // The rail's D-pad landing tile (tvNavBarNode): see [navAnchor].
+    final navAnchorRoute = navAnchor(
+      location,
+      [for (final d in destinations) d.route],
+    );
+    FocusNode? landing(String route) =>
+        isTvDevice && route == navAnchorRoute ? tvNavBarNode : null;
     // The scrollable nav destinations (shared by both layouts).
     final navTiles = <Widget>[
       for (final d in destinations)
-        if (d.route == '/libraries') ...[
-          _LibrariesNav(extended: extended, location: location),
-          _BrowseNav(extended: extended, location: location),
-        ] else
+        if (d.route == '/libraries')
+          _LibrariesNav(
+            extended: extended,
+            location: location,
+            focusNode: landing(d.route),
+          )
+        else if (d.route == navBrowseGroup)
+          _BrowseNav(
+            extended: extended,
+            location: location,
+            focusNode: landing(d.route),
+          )
+        else
           _NavTile(
             label: d.label,
             extended: extended,
             selected: location.startsWith(d.route),
             // On TV the anchor tile owns the rail's landing node, so
             // LEFT from content always reaches the rail (see navAnchorRoute).
-            focusNode: (isTvDevice && d.route == navAnchorRoute)
-                ? tvNavBarNode
-                : null,
+            focusNode: landing(d.route),
             icon: d.route == '/discover' ? null : d.icon,
             iconBuilder: d.route == '/discover'
-                ? (color) => _SeerrIcon(color: color)
+                ? (color) => SeerrIcon(color: color)
                 : null,
             onTap: () => context.go(d.route),
           ),
@@ -387,11 +468,25 @@ class NavSidebar extends ConsumerWidget {
       );
     });
 
+    final settingsTile = _NavTile(
+        icon: Icons.settings_rounded,
+        label: AppLocalizations.of(context).miscSettings,
+        selected: location.startsWith('/settings'),
+        extended: extended,
+        // Already in Settings (or on one of its pages): nothing more to
+        // open. It used to stack another Settings on top each time.
+        onTap: () {
+          if (!location.startsWith('/settings')) context.push('/settings');
+        },
+      );
+
     // The foot controls: update indicator (only when an update is available),
     // notifications, account/settings.
     final footControls = <Widget>[
       _UpdateRailButton(extended: extended),
       _NotifBell(extended: extended),
+      // Settings on the menu itself, not only inside the account menu.
+      settingsTile,
       const SizedBox(height: 2),
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
@@ -450,6 +545,7 @@ class NavSidebar extends ConsumerWidget {
             onTap: () => context.push('/notifications'),
           );
         }),
+        settingsTile,
         // One account tile that opens the SAME menu as the desktop/mobile
         // profile popup, in the same order (Profile, Watch Together, Quick
         // Connect, Settings, Administration, Sign Out) — not split into separate
@@ -538,7 +634,7 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
     // Run the startup update check here too: on mobile the rail button that
     // normally triggers it lives in the drawer, which isn't built until opened,
     // so without this the check (and its notification/banner) would wait for the
-    // user to open the drawer. check() is a no-op if one already ran this launch.
+    // user to open the drawer. Only the first ask in a launch checks.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(updateControllerProvider.notifier).maybeAutoCheck(startup: true);
@@ -579,8 +675,11 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
       backgroundColor: scheme.surface,
       drawer: Drawer(
         // Match the desktop rail's extended width (228) rather than Material's
-        // wide default, so it doesn't hog the phone screen.
-        width: 236,
+        // wide default, so it doesn't hog the phone screen. Plus whatever the
+        // screen keeps clear on that side (a camera cutout in landscape):
+        // the SafeArea below pushes the entries in by that much, and at a
+        // fixed width they ran out of room ("Notification").
+        width: 236 + MediaQuery.paddingOf(context).left,
         backgroundColor: scheme.surface,
         child: SafeArea(
           right: false,
@@ -599,6 +698,8 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
         child: Column(
           children: [
             const _OfflineBanner(),
+            const _KeyringBanner(),
+            const _SignInAgainBanner(),
             Expanded(
               child: Stack(
                 children: [
@@ -662,6 +763,139 @@ class _OfflineBanner extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A slim bar shown when the server no longer takes the saved sign-in, with
+/// the way back: the sign-in page for the same server. Signing in again as
+/// the same user replaces the token and the bar goes.
+class _SignInAgainBanner extends ConsumerWidget {
+  const _SignInAgainBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(sessionExpiredProvider)) return const SizedBox.shrink();
+    final l = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.errorContainer,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          8 + (isDesktopWindowFrame ? kWindowControlsWidth : 0),
+          8,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.lock_person_rounded,
+              size: 18,
+              color: scheme.onErrorContainer,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l.sessionEndedBanner,
+                style: TextStyle(
+                  color: scheme.onErrorContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                final s = ref.read(sessionControllerProvider).asData?.value;
+                if (s == null) return;
+                context.push(
+                  '/login',
+                  extra: ServerConnection(
+                    baseUrl: s.baseUrl,
+                    serverName: s.serverName,
+                    serverId: s.serverId,
+                  ),
+                );
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: scheme.onErrorContainer,
+              ),
+              child: Text(l.sessionSignInAgain),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A slim bar shown while the system keyring can't be used and sign-ins and
+/// keys go to a file that isn't encrypted (see [ResilientSecureStorage]), so
+/// that it's never a silent change: what was saved before isn't there this
+/// run, and what's saved now isn't protected.
+class _KeyringBanner extends StatelessWidget {
+  const _KeyringBanner();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: ResilientSecureStorage.usingFallback,
+    builder: (context, fallback, _) {
+      if (!fallback) return const SizedBox.shrink();
+      final l = AppLocalizations.of(context);
+      final scheme = Theme.of(context).colorScheme;
+      return Material(
+        color: scheme.errorContainer,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            8 + (isDesktopWindowFrame ? kWindowControlsWidth : 0),
+            8,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.key_off_rounded,
+                size: 18,
+                color: scheme.onErrorContainer,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l.storageFallbackBanner,
+                  style: TextStyle(
+                    color: scheme.onErrorContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (d) => AlertDialog(
+                    title: Text(l.storageFallbackTitle),
+                    content: Text(l.storageFallbackBody),
+                    actions: [
+                      FilledButton(
+                        style: kInlineButtonStyle,
+                        autofocus: true,
+                        onPressed: () => Navigator.pop(d),
+                        child: Text(
+                          MaterialLocalizations.of(d).okButtonLabel,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.onErrorContainer,
+                ),
+                child: Text(l.storageFallbackDetails),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// A rail-foot indicator shown only when a newer release is available. Kicks
@@ -992,6 +1226,17 @@ class _NavTileState extends State<_NavTile> {
   bool get _active => _hover || _focused;
 
   @override
+  void didUpdateWidget(_NavTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // On a TV the rail's landing node moves to the tile of the section that
+    // opened: the node this tile was lit by is no longer the one it hears
+    // from, so it would stay lit once the remote has gone into the page.
+    if (oldWidget.focusNode != widget.focusNode) {
+      _focused = widget.focusNode?.hasFocus ?? false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final selected = widget.selected;
@@ -1016,6 +1261,9 @@ class _NavTileState extends State<_NavTile> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: FocusableActionDetector(
+        // A new detector with a new node: the old one never heard its node
+        // lose the remote, and would take the next focus as no change.
+        key: ObjectKey(widget.focusNode),
         focusNode: widget.focusNode,
         // TV needs real focus (D-pad) to light the tile; off TV keep the original
         // keyboard-highlight-only behaviour so desktop is unchanged.
@@ -1102,7 +1350,12 @@ class _NavTileState extends State<_NavTile> {
 class _BrowseNav extends ConsumerWidget {
   final bool extended;
   final String location;
-  const _BrowseNav({required this.extended, required this.location});
+  final FocusNode? focusNode;
+  const _BrowseNav({
+    required this.extended,
+    required this.location,
+    this.focusNode,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1112,6 +1365,9 @@ class _BrowseNav extends ConsumerWidget {
     // On phones these are drill-downs, so push (a real Back button, uniform with
     // Settings/details). On the desktop rail they're peers you switch between, so
     // keep the replace so the rail selection tracks and pages don't stack.
+    // A 1080p TV measures like a phone here and opens them the same way,
+    // which is what lands the remote on the page's first item ([navLocation]
+    // lights Browse for a page opened either way).
     final mobile = MediaQuery.of(context).size.shortestSide < 600;
     void openBrowse(String route) =>
         mobile ? context.push(route) : context.go(route);
@@ -1120,9 +1376,8 @@ class _BrowseNav extends ConsumerWidget {
       (l.miscNavGenres, '/genres', Icons.category_rounded),
       (l.miscNavStudios, '/studios', Icons.business_rounded),
       (l.miscNavArtists, '/artists', Icons.groups_rounded),
-      (l.appDownloads, '/downloads', Icons.download_done_rounded),
     ];
-    final selected = items.any((i) => location.startsWith(i.$2));
+    final selected = _browsePages.any(location.startsWith);
 
     // Collapsed: no room to expand inline, and these are distinct pages (not a
     // single hub), so tapping opens a flyout menu of the destinations.
@@ -1141,6 +1396,7 @@ class _BrowseNav extends ConsumerWidget {
           icon: Icons.grid_view_rounded,
           extended: false,
           selected: selected,
+          focusNode: focusNode,
           onTap: () =>
               controller.isOpen ? controller.close() : controller.open(),
         ),
@@ -1154,6 +1410,7 @@ class _BrowseNav extends ConsumerWidget {
           icon: Icons.grid_view_rounded,
           extended: extended,
           selected: selected,
+          focusNode: focusNode,
           onTap: () => ref.read(browseNavExpandedProvider.notifier).toggle(),
           trailing: AnimatedRotation(
             turns: expanded ? 0.25 : 0,
@@ -1172,15 +1429,20 @@ class _BrowseNav extends ConsumerWidget {
               child: Align(
                 alignment: Alignment.topCenter,
                 heightFactor: expanded ? 1 : 0,
-                child: Column(
-                  children: [
-                    for (final i in items)
-                      _NavSubTile(
-                        label: i.$1,
-                        icon: i.$3,
-                        onTap: () => openBrowse(i.$2),
-                      ),
-                  ],
+                // Folded away, its entries are no stops for a remote or the
+                // Tab key (they sit unseen under the tiles that follow).
+                child: ExcludeFocus(
+                  excluding: !expanded,
+                  child: Column(
+                    children: [
+                      for (final i in items)
+                        _NavSubTile(
+                          label: i.$1,
+                          icon: i.$3,
+                          onTap: () => openBrowse(i.$2),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1193,7 +1455,12 @@ class _BrowseNav extends ConsumerWidget {
 class _LibrariesNav extends ConsumerWidget {
   final bool extended;
   final String location;
-  const _LibrariesNav({required this.extended, required this.location});
+  final FocusNode? focusNode;
+  const _LibrariesNav({
+    required this.extended,
+    required this.location,
+    this.focusNode,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1202,7 +1469,7 @@ class _LibrariesNav extends ConsumerWidget {
     final expanded = ref.watch(librariesNavExpandedProvider);
     final views = (ref.watch(userViewsProvider).asData?.value ??
             const <BaseItemDto>[])
-        .where((v) => v.collectionType != 'livetv')
+        .where(isLibraryView)
         .toList();
     final selected = location.startsWith('/libraries') ||
         location.startsWith('/library');
@@ -1215,14 +1482,16 @@ class _LibrariesNav extends ConsumerWidget {
           icon: Icons.video_library_rounded,
           extended: extended,
           selected: selected,
-          // Clicking the row expands the list (Fladder-style); collapsed rail
-          // has no room, so it opens the full Libraries screen instead.
+          focusNode: focusNode,
+          // Always opens Libraries, whatever the menu's width; with room
+          // for it, the list of libraries folds out too. On Libraries
+          // already, it folds the list in and out.
           onTap: () {
-            if (canExpand) {
+            final onPage = location == '/libraries';
+            if (canExpand && (onPage || !expanded)) {
               ref.read(librariesNavExpandedProvider.notifier).toggle();
-            } else {
-              context.go('/libraries');
             }
+            if (!onPage) context.go('/libraries');
           },
           trailing: canExpand
               ? AnimatedRotation(
@@ -1244,15 +1513,20 @@ class _LibrariesNav extends ConsumerWidget {
               child: Align(
                 alignment: Alignment.topCenter,
                 heightFactor: expanded ? 1 : 0,
-                child: Column(
-                  children: [
-                    for (final v in views)
-                      _NavSubTile(
-                        label: v.name,
-                        icon: collectionTypeIcon(v.collectionType),
-                        onTap: () => context.push('/library', extra: v),
-                      ),
-                  ],
+                // Folded away, its entries are no stops for a remote or the
+                // Tab key (they sit unseen under the tiles that follow).
+                child: ExcludeFocus(
+                  excluding: !expanded,
+                  child: Column(
+                    children: [
+                      for (final v in views)
+                        _NavSubTile(
+                          label: v.name,
+                          icon: collectionTypeIcon(v.collectionType),
+                          onTap: () => openLibraryView(context, v),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1420,7 +1694,7 @@ Future<void> _showTvAccountMenu(BuildContext context, WidgetRef ref,
     case 'admin':
       context.push('/admin');
     case 'signout':
-      ref.read(sessionControllerProvider.notifier).signOut();
+      confirmSignOut(context, ref);
   }
 }
 
@@ -1459,7 +1733,7 @@ class _ProfileMenu extends ConsumerWidget {
           case 'admin':
             context.push('/admin');
           case 'signout':
-            ref.read(sessionControllerProvider.notifier).signOut();
+            confirmSignOut(context, ref);
         }
       },
       itemBuilder: (context) => [
@@ -1474,7 +1748,7 @@ class _ProfileMenu extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(session?.userName ?? '—',
+                    Text(session?.userName ?? '-',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -1494,7 +1768,7 @@ class _ProfileMenu extends ConsumerWidget {
         if (syncPlayOn)
           PopupMenuItem<String>(
             value: 'syncplay',
-            child: ListTile(
+            child: MenuTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.groups_rounded,
@@ -1508,7 +1782,7 @@ class _ProfileMenu extends ConsumerWidget {
           ),
         PopupMenuItem<String>(
           value: 'quickconnect',
-          child: ListTile(
+          child: MenuTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.qr_code_scanner_rounded),
@@ -1517,7 +1791,7 @@ class _ProfileMenu extends ConsumerWidget {
         ),
         PopupMenuItem<String>(
           value: 'settings',
-          child: ListTile(
+          child: MenuTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.settings_rounded),
@@ -1527,7 +1801,7 @@ class _ProfileMenu extends ConsumerWidget {
         if (isAdmin)
           PopupMenuItem<String>(
             value: 'admin',
-            child: ListTile(
+            child: MenuTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.admin_panel_settings_rounded),
@@ -1537,7 +1811,7 @@ class _ProfileMenu extends ConsumerWidget {
         const PopupMenuDivider(),
         PopupMenuItem<String>(
           value: 'signout',
-          child: ListTile(
+          child: MenuTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.logout_rounded, color: scheme.error),
@@ -1567,23 +1841,6 @@ class _ProfileMenu extends ConsumerWidget {
               ),
             )
           : const Center(child: UserAvatar(radius: 16)),
-    );
-  }
-}
-
-/// The Seerr nav icon: the flattened Seerr swirl, tinted to [color] so it
-/// tracks the theme/accent exactly like the other line icons.
-class _SeerrIcon extends StatelessWidget {
-  final Color color;
-  const _SeerrIcon({required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return SvgPicture.asset(
-      'assets/seerr.svg',
-      width: 23,
-      height: 23,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
     );
   }
 }

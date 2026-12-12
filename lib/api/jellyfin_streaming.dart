@@ -3,7 +3,7 @@ part of 'jellyfin_client.dart';
 /// Playback: stream URLs, opening and closing live streams, device profiles, playback reporting, and image URLs.
 extension JellyfinStreamingApi on JellyfinClient {
 /// Direct stream URL for a video. libmpv plays the original file; the server
-  /// serves range requests so seeking works. Auth travels as the api_key param.
+  /// serves range requests so seeking works. Auth travels as the ApiKey param (Jellyfin 12 refuses api_key by default).
   String videoStreamUrl({
     required String baseUrl,
     required String itemId,
@@ -12,7 +12,7 @@ extension JellyfinStreamingApi on JellyfinClient {
     final params = {
       'static': 'true',
       'mediaSourceId': itemId,
-      'api_key': token,
+      'ApiKey': token,
       'deviceId': deviceId,
     };
     final q = params.entries
@@ -31,20 +31,27 @@ extension JellyfinStreamingApi on JellyfinClient {
     required String itemId,
     bool forceTranscode = false,
     int? maxBitrate,
+    bool exoPlayer = false,
+    int? remuxAudioIndex,
   }) async {
     try {
-      final profile = _deviceVideoProfile;
+      final profile = _deviceVideoProfile(exoPlayer);
       final force = forceTranscode;
+      // [remuxAudioIndex]: no direct play, but the video may still be copied;
+      // naming the audio track makes the server check its codec (it skips
+      // that when no audio track is flagged default) and convert only it.
+      final remux = remuxAudioIndex != null && !force;
       final res = await _dio.post(
         '$baseUrl/Items/$itemId/PlaybackInfo',
         queryParameters: {
           'UserId': userId,
           'MaxStreamingBitrate': '${maxBitrate ?? 120000000}',
-          'EnableDirectPlay': force ? 'false' : 'true',
+          'EnableDirectPlay': force || remux ? 'false' : 'true',
           'EnableDirectStream': force ? 'false' : 'true',
           'EnableTranscoding': 'true',
           'AllowVideoStreamCopy': 'true',
           'AllowAudioStreamCopy': 'true',
+          if (remux) 'AudioStreamIndex': '$remuxAudioIndex',
         },
         data: {'DeviceProfile': profile},
         options: _authed(token),
@@ -53,7 +60,7 @@ extension JellyfinStreamingApi on JellyfinClient {
       final playSessionId = data['PlaySessionId'] as String?;
       final sources = (data['MediaSources'] as List?) ?? const [];
       if (sources.isEmpty) {
-        throw JellyfinException('No playable source for this video.');
+        throw JellyfinException(tr.errNoSourceVideo);
       }
       final ms = Map<String, dynamic>.from(sources.first as Map);
       final transcodingUrl = ms['TranscodingUrl'] as String?;
@@ -66,7 +73,7 @@ extension JellyfinStreamingApi on JellyfinClient {
         'static': 'true',
         'mediaSourceId': ?(ms['Id'] as String?),
         'playSessionId': ?playSessionId,
-        'api_key': token,
+        'ApiKey': token,
         'deviceId': deviceId,
       };
       final q = params.entries
@@ -74,7 +81,7 @@ extension JellyfinStreamingApi on JellyfinClient {
           .join('&');
       return '$baseUrl/Videos/$itemId/stream?$q';
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -108,7 +115,7 @@ extension JellyfinStreamingApi on JellyfinClient {
       final playSessionId = data['PlaySessionId'] as String?;
       final sources = (data['MediaSources'] as List?) ?? const [];
       if (sources.isEmpty) {
-        throw JellyfinException('No playable source for this video.');
+        throw JellyfinException(tr.errNoSourceVideo);
       }
       final ms = Map<String, dynamic>.from(sources.first as Map);
       final transcodingUrl = ms['TranscodingUrl'] as String?;
@@ -127,7 +134,7 @@ extension JellyfinStreamingApi on JellyfinClient {
         'static': 'true',
         'mediaSourceId': ?(ms['Id'] as String?),
         'playSessionId': ?playSessionId,
-        'api_key': token,
+        'ApiKey': token,
         'deviceId': deviceId,
       };
       final q = params.entries
@@ -138,7 +145,7 @@ extension JellyfinStreamingApi on JellyfinClient {
         contentType: _mimeForContainer(container),
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -255,7 +262,7 @@ Future<LiveStreamHandle> _requestLiveStream({
       final playSessionId = data['PlaySessionId'] as String?;
       final sources = (data['MediaSources'] as List?) ?? const [];
       if (sources.isEmpty) {
-        throw JellyfinException('No playable source for this channel.');
+        throw JellyfinException(tr.errNoSourceChannel);
       }
       final ms = Map<String, dynamic>.from(sources.first as Map);
       final liveStreamId = ms['LiveStreamId'] as String?;
@@ -272,7 +279,7 @@ Future<LiveStreamHandle> _requestLiveStream({
           'mediaSourceId': ?(ms['Id'] as String?),
           'liveStreamId': ?liveStreamId,
           'playSessionId': ?playSessionId,
-          'api_key': token,
+          'ApiKey': token,
           'deviceId': deviceId,
         };
         final q = params.entries
@@ -286,7 +293,7 @@ Future<LiveStreamHandle> _requestLiveStream({
         playSessionId: playSessionId,
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -305,19 +312,63 @@ Future<LiveStreamHandle> _requestLiveStream({
   // decodes in hardware. This is what keeps AV1 (software-only on cheaper TV
   // sticks) from stuttering. Elsewhere (and until the codec probe runs) it's the
   // full profile unchanged.
-  static Map<String, dynamic> get _deviceVideoProfile {
+  static Map<String, dynamic> _deviceVideoProfile(bool exoPlayer) {
     bool android;
     try {
       android = Platform.isAndroid;
     } catch (_) {
       android = false;
     }
-    if (!android || hardwareVideoCodecs.isEmpty) return _videoDeviceProfile;
-    // Always keep h264: it's the transcode target and is hardware-decodable on
-    // essentially every Android device, so it's the safe direct-play floor.
-    final allowed = {...hardwareVideoCodecs, 'h264'};
+    if (!android) return _videoDeviceProfile;
+    return androidVideoProfile(hardwareVideoCodecs,
+        exoAudio: exoPlayer ? playableAudioCodecs : null);
+  }
+
+  /// The file types the Android player (Media3) can open. The desktop list
+  /// also has ASF/WMV, RealMedia, VOB and others it has no reader for.
+  static const _androidContainers = {
+    'mp4', 'm4v', 'mov', '3gp', '3g2', 'f4v', 'mkv', 'webm', 'ts', 'm2ts',
+    'mts', 'mpegts', 'flv', 'mpg', 'mpeg', 'avi',
+  };
+
+  /// The Android video profile for a device whose hardware decoders are
+  /// [hardware] (codec names, plus `<codec>:10bit` where the decoder takes
+  /// 10-bit). [exoAudio] is set for the Media3 player, to the audio it can
+  /// play: unlike libmpv it has no software fallback, so it also gets only
+  /// the file types it can open and no 10-bit video an 8-bit decoder would
+  /// refuse. Empty probes (not run, or failed) leave that part as it is.
+  @visibleForTesting
+  static Map<String, dynamic> androidVideoProfile(Set<String> hardware,
+      {Set<String>? exoAudio}) {
+    final exo = exoAudio != null;
+    final audio = exoAudio ?? const <String>{};
     final profile =
         jsonDecode(jsonEncode(_videoDeviceProfile)) as Map<String, dynamic>;
+    List<String> only(String list, Set<String> keep, String fallback) {
+      final kept = list.split(',').where(keep.contains).toList();
+      return kept.isEmpty ? [fallback] : kept;
+    }
+
+    for (final p in (profile['DirectPlayProfiles'] as List)) {
+      final m = p as Map;
+      if (m['Type'] != 'Video' || !exo) continue;
+      m['Container'] =
+          only(m['Container'] as String, _androidContainers, 'mp4').join(',');
+      if (audio.isNotEmpty) {
+        m['AudioCodec'] = only(m['AudioCodec'] as String, audio, 'aac').join(',');
+      }
+    }
+    if (audio.isNotEmpty) {
+      for (final p in (profile['TranscodingProfiles'] as List)) {
+        final m = p as Map;
+        if (m['Type'] != 'Video') continue;
+        m['AudioCodec'] = only(m['AudioCodec'] as String, audio, 'aac').join(',');
+      }
+    }
+    if (hardware.isEmpty) return profile;
+    // Always keep h264: it's the transcode target and is hardware-decodable on
+    // essentially every Android device, so it's the safe direct-play floor.
+    final allowed = {...hardware.where((c) => !c.contains(':')), 'h264'};
     for (final p in (profile['DirectPlayProfiles'] as List)) {
       final m = p as Map;
       if (m['Type'] != 'Video') continue;
@@ -326,6 +377,30 @@ Future<LiveStreamHandle> _requestLiveStream({
           .where(allowed.contains)
           .toList();
       m['VideoCodec'] = (kept.isEmpty ? ['h264'] : kept).join(',');
+    }
+    // A decoder that is 8-bit only refuses 10-bit (HDR) files outright, so
+    // Jellyfin transcodes those for this device and direct-plays the rest.
+    final eightBitOnly = [
+      if (exo)
+        for (final c in const ['h264', 'hevc', 'vp9', 'av1'])
+          if (allowed.contains(c) && !hardware.contains('$c:10bit')) c,
+    ];
+    if (eightBitOnly.isNotEmpty) {
+      profile['CodecProfiles'] = [
+        for (final c in eightBitOnly)
+          {
+            'Type': 'Video',
+            'Codec': c == 'hevc' ? 'hevc,h265' : c,
+            'Conditions': [
+              {
+                'Condition': 'LessThanEqual',
+                'Property': 'VideoBitDepth',
+                'Value': '8',
+                'IsRequired': false,
+              },
+            ],
+          },
+      ];
     }
     // Transcode to h264 for the TV: universal hardware support, so a transcoded
     // stream is guaranteed to decode in hardware even if hevc isn't available.
@@ -336,7 +411,7 @@ Future<LiveStreamHandle> _requestLiveStream({
     return profile;
   }
 
-static const _castDeviceProfile = {
+  static const _castDeviceProfile = {
     'MaxStreamingBitrate': 120000000,
     'MaxStaticBitrate': 120000000,
     'DirectPlayProfiles': [
@@ -491,7 +566,7 @@ static const _videoDeviceProfile = {
     required String itemId,
     required String token,
   }) {
-    final params = {'static': 'true', 'api_key': token, 'deviceId': deviceId};
+    final params = {'static': 'true', 'ApiKey': token, 'deviceId': deviceId};
     final q = params.entries
         .map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}')
         .join('&');
@@ -513,7 +588,7 @@ static const _videoDeviceProfile = {
     final params = {
       'UserId': userId,
       'DeviceId': deviceId,
-      'api_key': token,
+      'ApiKey': token,
       'AudioCodec': 'mp3',
       'Container': 'mp3',
       'MaxStreamingBitrate': '320000',
@@ -532,16 +607,20 @@ Future<void> reportPlaybackStart({
   }) =>
       _postPlayState('$baseUrl/Sessions/Playing', token, itemId, positionTicks);
 
-Future<void> reportPlaybackProgress({
+/// [isPaused] is what the server's dashboard, and other devices looking at
+  /// this session, go by: left out, a paused video shows as playing.
+  Future<void> reportPlaybackProgress({
     required String baseUrl,
     required String token,
     required String itemId,
     required int positionTicks,
+    bool isPaused = false,
   }) => _postPlayState(
     '$baseUrl/Sessions/Playing/Progress',
     token,
     itemId,
     positionTicks,
+    isPaused: isPaused,
   );
 
 /// Tells the server playback ended.
@@ -574,6 +653,7 @@ Future<void> _postPlayState(
     int positionTicks, {
     String? liveStreamId,
     String? playSessionId,
+    bool? isPaused,
   }) async {
     try {
       await _dio.post(
@@ -582,6 +662,7 @@ Future<void> _postPlayState(
           'ItemId': itemId,
           'MediaSourceId': itemId,
           'PositionTicks': positionTicks,
+          'IsPaused': ?isPaused,
           'CanSeek': true,
           'PlayMethod': 'DirectStream',
           'LiveStreamId': ?liveStreamId,
@@ -616,8 +697,13 @@ Future<void> _postPlayState(
             : '$baseUrl$deliveryUrl')
         : '$baseUrl/Videos/$itemId/${mediaSourceId ?? itemId}'
             '/Subtitles/$index/0/Stream.${subtitleExtension(codec)}';
-    if (raw.contains('api_key=')) return raw;
-    return '$raw${raw.contains('?') ? '&' : '?'}api_key=$token';
+    // Jellyfin 12 refuses the old `api_key` name by default; `ApiKey` works
+    // on 10.10 onward. Keep a key the server put in its own link, renamed.
+    final named = RegExp(r'([?&])(api_key|apikey)=', caseSensitive: false);
+    if (named.hasMatch(raw)) {
+      return raw.replaceFirstMapped(named, (m) => '${m[1]}ApiKey=');
+    }
+    return '$raw${raw.contains('?') ? '&' : '?'}ApiKey=$token';
   }
 
   /// The file extension the subtitle route wants. The server converts on the
@@ -731,7 +817,7 @@ Future<void> _postPlayState(
         );
       }
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -749,7 +835,7 @@ Future<void> deleteUserImage({
         query: {'userId': userId},
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -776,7 +862,7 @@ Future<void> deleteUserImage({
         ),
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 
@@ -791,7 +877,7 @@ Future<void> deleteUserImage({
         options: _authed(token),
       );
     } on DioException catch (e) {
-      throw JellyfinException(_friendlyDioError(e));
+      throw JellyfinException(_friendlyDioError(e), cause: e);
     }
   }
 }

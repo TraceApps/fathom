@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../api/error_text.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../api/jellyfin_client.dart';
 import '../models/session.dart';
 import '../state/admin_providers.dart';
 import '../state/providers.dart';
 import '../state/session_controller.dart';
+import '../widgets/page_width.dart';
 import '../widgets/tv_keyboard.dart';
 import '../widgets/app_snack.dart';
 import '../widgets/app_spinner.dart';
@@ -158,7 +160,7 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
       });
     } catch (e) {
       setState(() {
-        _error = '$e';
+        _error = errorText(e);
         _loading = false;
       });
     }
@@ -306,7 +308,8 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
 
   Widget _profileTab() {
     final l = AppLocalizations.of(context);
-    return ListView(
+    return PageWidth(builder: (c, inset) => ListView(
+      padding: pageInsetsSafe(c, inset),
       children: [
         _section(l.adminSectionManagement),
         for (final t in _managementToggles(l)) _toggle(t),
@@ -345,12 +348,13 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
         _bitrateField(),
         const SizedBox(height: 24),
       ],
-    );
+    ));
   }
 
   Widget _accessTab() {
     final l = AppLocalizations.of(context);
-    return ListView(
+    return PageWidth(builder: (c, inset) => ListView(
+      padding: pageInsetsSafe(c, inset),
       children: [
         _section(l.adminLibrariesTitle),
         SwitchListTile(
@@ -362,7 +366,7 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
           for (final f in _folders)
             CheckboxListTile(
               dense: true,
-              title: Text('${f['Name'] ?? '—'}'),
+              title: Text('${f['Name'] ?? '-'}'),
               value: _enabledFolders.contains('${f['ItemId']}'),
               onChanged: (v) => _toggleFolder('${f['ItemId']}', v ?? false),
             ),
@@ -422,12 +426,13 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
         ],
         const SizedBox(height: 24),
       ],
-    );
+    ));
   }
 
   Widget _parentalTab() {
     final l = AppLocalizations.of(context);
-    return ListView(
+    return PageWidth(builder: (c, inset) => ListView(
+      padding: pageInsetsSafe(c, inset),
       children: [
         _section(l.adminSectionMaxRating),
         _ratingDropdown(l),
@@ -458,7 +463,7 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
         if (_policy['IsAdministrator'] != true) ..._scheduleSection(l),
         const SizedBox(height: 24),
       ],
-    );
+    ));
   }
 
   /// The kinds of unrated item the dashboard lets you block. Anything else
@@ -783,7 +788,8 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
 
   Widget _passwordTab() {
     final l = AppLocalizations.of(context);
-    return ListView(
+    return PageWidth(builder: (c, inset) => ListView(
+      padding: pageInsetsSafe(c, inset),
       children: [
         ListTile(
           leading: const Icon(Icons.password_rounded),
@@ -799,7 +805,7 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
           onTap: _delete,
         ),
       ],
-    );
+    ));
   }
 
   // ---- shared field builders ----
@@ -887,7 +893,7 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
 
   Widget _intField(String key, String label, {String? hint}) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-        child: TextFormField(
+        child: TvField(label: label, child: TextFormField(
           initialValue: '${(_policy[key] as num?)?.toInt() ?? 0}',
           keyboardType: TextInputType.number,
           inputFormatters: [
@@ -901,7 +907,7 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
             final n = int.tryParse(v);
             if (n != null) _policy[key] = n;
           },
-        ),
+        )),
       );
 
   // RemoteClientBitrateLimit is stored in bits/sec; show it in Mbps.
@@ -910,7 +916,7 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
     final bps = (_policy['RemoteClientBitrateLimit'] as num?)?.toInt() ?? 0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      child: TextFormField(
+      child: TvField(label: l.adminRemoteStreamingLimit, child: TextFormField(
         initialValue: bps > 0 ? '${(bps / 1000000).round()}' : '0',
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -925,7 +931,7 @@ class _UserEditScreenState extends ConsumerState<UserEditScreen> {
             _policy['RemoteClientBitrateLimit'] = mbps * 1000000;
           }
         },
-      ),
+      )),
     );
   }
 }

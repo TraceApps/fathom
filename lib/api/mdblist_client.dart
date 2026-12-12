@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../l10n/l10n.dart';
 
 /// Ratings for one title from MDBList, each a normalized 0-100 score (null when
 /// that source has no rating). MDBList aggregates sources that have no API of
@@ -16,6 +17,13 @@ typedef MdbRatings = ({
   int? myAnimeList,
 });
 
+class MdbListException implements Exception {
+  final String message;
+  MdbListException(this.message);
+  @override
+  String toString() => message;
+}
+
 /// Reads aggregated ratings from MDBList by TMDB id. Best-effort: any failure
 /// (bad key, no match, network) returns null so the UI simply shows nothing
 /// extra, never an error.
@@ -23,11 +31,35 @@ class MdbListClient {
   final String apiKey;
   final Dio _dio;
 
-  MdbListClient(this.apiKey)
-      : _dio = Dio(BaseOptions(
+  MdbListClient(this.apiKey, {Dio? dio})
+      : _dio = dio ?? Dio(BaseOptions(
           connectTimeout: const Duration(seconds: 10),
           receiveTimeout: const Duration(seconds: 10),
         ));
+
+  static const appName = 'MDBList';
+
+  /// Asks MDBList whether it takes the key; throws with why when it doesn't.
+  Future<void> check() async {
+    try {
+      await _dio.get<dynamic>(
+        'https://api.mdblist.com/user',
+        queryParameters: {'apikey': apiKey},
+      );
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 401 || code == 403) {
+        throw MdbListException(tr.errAppRejectedKey(appName));
+      }
+      if (code == 429) {
+        throw MdbListException(tr.errAppDailyLimit(appName));
+      }
+      if (e.response == null) {
+        throw MdbListException(tr.errAppUnreachable(appName));
+      }
+      throw MdbListException(tr.errAppCode(appName, '$code'));
+    }
+  }
 
   Future<MdbRatings?> ratings({
     required String mediaType, // 'movie' | 'tv'

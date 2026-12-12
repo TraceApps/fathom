@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../l10n/generated/app_localizations.dart';
 import '../state/session_controller.dart';
+import '../widgets/page_width.dart';
+import '../widgets/ui_common.dart';
 
 /// Manage signed-in accounts across servers and users: switch, add, remove.
 class AccountsScreen extends ConsumerWidget {
@@ -20,7 +22,8 @@ class AccountsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(l.accountTitle)),
-      body: ListView(
+      body: PageWidth(builder: (c, inset) => ListView(
+        padding: pageInsetsSafe(c, inset),
         children: [
           for (final s in accounts)
             Builder(builder: (context) {
@@ -45,7 +48,19 @@ class AccountsScreen extends ConsumerWidget {
                     : IconButton(
                         tooltip: l.commonRemove,
                         icon: const Icon(Icons.logout_rounded),
-                        onPressed: () => controller.removeAccount(s),
+                        onPressed: () async {
+                          final ok = await confirm(
+                            context,
+                            title: l.accountsRemoveTitle,
+                            message: l.accountsRemoveBody(
+                              s.userName,
+                              s.serverName ?? s.baseUrl,
+                            ),
+                            confirmLabel: l.commonRemove,
+                            destructive: true,
+                          );
+                          if (ok) await controller.removeAccount(s);
+                        },
                       ),
                 onTap: isActive ? null : () => controller.switchTo(s),
               );
@@ -64,7 +79,7 @@ class AccountsScreen extends ConsumerWidget {
             onTap: () => context.push('/connect'),
           ),
         ],
-      ),
+      )),
     );
   }
 }

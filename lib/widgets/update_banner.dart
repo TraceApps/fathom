@@ -6,6 +6,7 @@ import '../l10n/generated/app_localizations.dart';
 import '../services/tv_mode.dart';
 import '../state/preferences.dart';
 import '../state/updates.dart';
+import '../theme/app_theme.dart';
 
 /// A floating, dismissible card near the top of the app when a newer release is
 /// available, mirroring the TraceApps update banner: an accent-tinted rounded
@@ -24,6 +25,15 @@ class UpdateBanner extends ConsumerWidget {
     final prefs = ref.watch(preferencesProvider).asData?.value;
     final version = status.latest!.version;
     if (prefs != null && prefs.updateBannerDismissedVersion == version) {
+      return const SizedBox.shrink();
+    }
+    // Not over the Updates page: it shows the update itself, and the banner
+    // sat on its Back button and title.
+    // (Depending on the router's state so this is drawn again on each move.)
+    if (GoRouter.maybeOf(context) != null) GoRouterState.of(context);
+    final shown =
+        GoRouter.maybeOf(context)?.routerDelegate.currentConfiguration.uri.path;
+    if (shown != null && shown.startsWith('/updates')) {
       return const SizedBox.shrink();
     }
 
@@ -88,8 +98,10 @@ class UpdateBanner extends ConsumerWidget {
               foregroundColor: scheme.onPrimary,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               minimumSize: const Size(0, 36),
-              textStyle:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              textStyle: const TextStyle(
+                  fontFamily: kAppFontFamily,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600),
             ),
             onPressed: () {
               context.push('/updates');

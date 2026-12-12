@@ -41,6 +41,14 @@ void main() {
     l = await AppLocalizations.delegate.load(const Locale('en'));
   });
 
+  test('without the server, a track is never named "und"', () {
+    // ExoPlayer reports a track with no recorded language as "und".
+    expect(plainTrackName(l, '', 'und', 0), 'Track 1');
+    expect(plainTrackName(l, '', '', 1), 'Track 2');
+    expect(plainTrackName(l, '', 'eng', 0), 'English');
+    expect(plainTrackName(l, ' Commentary ', 'eng', 0), 'Commentary');
+  });
+
   test('a track is named from what the server knows', () {
     final labels = [
       for (final s in _bulletTrain)

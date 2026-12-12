@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../api/error_text.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../state/admin_providers.dart';
 import '../state/providers.dart';
 import '../state/session_controller.dart';
+import '../widgets/page_width.dart';
+import '../widgets/format.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/search_field.dart';
 import '../widgets/tv_keyboard.dart';
@@ -44,12 +48,14 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       appBar: AppBar(title: Text(l.adminTitle)),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: SearchField(
-              controller: _searchCtrl,
-              hint: l.adminSearchHint,
-              onChanged: (v) => setState(() => _query = v),
+          PageHeader(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: SearchField(
+                controller: _searchCtrl,
+                hint: l.adminSearchHint,
+                onChanged: (v) => setState(() => _query = v),
+              ),
             ),
           ),
           Expanded(
@@ -71,7 +77,8 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         ),
       );
     }
-    return ListView.builder(
+    return PageWidth(builder: (c, inset) => ListView.builder(
+      padding: pageInsetsSafe(c, inset),
       itemCount: results.length,
       itemBuilder: (context, i) {
         final r = results[i];
@@ -89,12 +96,13 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
           },
         );
       },
-    );
+    ));
   }
 
   Widget _hub(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListView(
+    return PageWidth(builder: (c, inset) => ListView(
+        padding: pageInsetsSafe(c, inset),
         children: [
           // Grouped by concern: server config, then who/what has access, then
           // Live TV, then maintenance. Previously scattered — Scheduled Tasks
@@ -141,7 +149,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
               l.adminPluginsSubtitle, '/admin/plugins'),
           const SizedBox(height: 24),
         ],
-      );
+      ));
   }
 
   Widget _tile(BuildContext context, IconData icon, String title,
@@ -158,13 +166,17 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
 Widget _async(
   BuildContext context,
   AsyncValue<List<Map<String, dynamic>>> async,
-  Widget Function(List<Map<String, dynamic>>) builder,
-) {
+  Widget Function(List<Map<String, dynamic>>) builder, {
+  required VoidCallback onRetry,
+}) {
   return async.when(
     loading: () => const Center(child: AppSpinner()),
-    error: (e, _) => ErrorView(message: '$e'),
+    error: (e, _) => ErrorView(message: errorText(e), onRetry: onRetry),
     data: (list) => list.isEmpty
-        ? Center(child: Text(AppLocalizations.of(context).adminNothingHere))
+        ? EmptyState(
+            icon: Icons.inbox_rounded,
+            title: AppLocalizations.of(context).adminNothingHere,
+          )
         : builder(list),
   );
 }
@@ -186,6 +198,7 @@ class _SystemTab extends ConsumerWidget {
           ? l.adminRestartServerConfirmBody
           : l.adminShutDownServerConfirmBody,
       confirmLabel: restart ? l.adminRestart : l.adminShutDown,
+      destructive: true,
     );
     if (!ok) return;
     try {
@@ -209,25 +222,32 @@ class _SystemTab extends ConsumerWidget {
     final info = ref.watch(adminSystemProvider);
     return info.when(
       loading: () => const Center(child: AppSpinner()),
-      error: (e, _) => Center(child: Text('$e')),
-      data: (m) => ListView(
+      error: (e, _) => ErrorView(
+        message: errorText(e),
+        onRetry: () => ref.invalidate(adminSystemProvider),
+      ),
+      data: (m) => PageWidth(builder: (c, inset) => ListView(
+        padding: pageInsetsSafe(c, inset),
         children: [
           ListTile(
               leading: const Icon(Icons.dns_rounded),
               title: Text(l.adminServerLabel),
-              subtitle: Text('${m['ServerName'] ?? '—'}')),
+              subtitle: Text('${m['ServerName'] ?? '-'}')),
           ListTile(
               leading: const Icon(Icons.info_outline_rounded),
               title: Text(l.adminVersionLabel),
-              subtitle: Text('${m['Version'] ?? '—'}')),
-          ListTile(
-              leading: const Icon(Icons.computer_rounded),
-              title: Text(l.adminOperatingSystemLabel),
-              subtitle: Text('${m['OperatingSystem'] ?? '—'}')),
+              subtitle: Text('${m['Version'] ?? '-'}')),
+          // Newer servers leave it empty (Jellyfin 12 sends ""): no row
+          // for nothing.
+          if ('${m['OperatingSystem'] ?? ''}'.trim().isNotEmpty)
+            ListTile(
+                leading: const Icon(Icons.computer_rounded),
+                title: Text(l.adminOperatingSystemLabel),
+                subtitle: Text('${m['OperatingSystem']}')),
           ListTile(
               leading: const Icon(Icons.memory_rounded),
               title: Text(l.adminArchitectureLabel),
-              subtitle: Text('${m['SystemArchitecture'] ?? '—'}')),
+              subtitle: Text('${m['SystemArchitecture'] ?? '-'}')),
           const Divider(height: 24),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -255,7 +275,7 @@ class _SystemTab extends ConsumerWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -338,7 +358,8 @@ class _UsersTab extends ConsumerWidget {
     return _async(context, users, (list) {
       return RefreshIndicator(
         onRefresh: () async => ref.invalidate(adminUsersProvider),
-        child: ListView.separated(
+        child: PageWidth(builder: (c, inset) => ListView.separated(
+          padding: pageInsetsSafe(c, inset),
           itemCount: list.length + 1,
           separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, i) {
@@ -364,7 +385,7 @@ class _UsersTab extends ConsumerWidget {
                 tag: u['PrimaryImageTag'] as String?,
                 radius: 20,
               ),
-              title: Text('${u['Name'] ?? '—'}'),
+              title: Text('${u['Name'] ?? '-'}'),
               subtitle: Text(disabled
                   ? l.adminUserDisabled
                   : (isAdmin ? l.adminUserAdministrator : l.adminUser)),
@@ -372,9 +393,10 @@ class _UsersTab extends ConsumerWidget {
               onTap: () => context.push('/admin/user', extra: u['Id'] as String),
             );
           },
-        ),
+        )),
       );
-    });
+    }, onRetry: () => ref.invalidate(adminUsersProvider),
+    );
   }
 }
 
@@ -408,7 +430,8 @@ class _LibrariesTab extends ConsumerWidget {
         ),
         Expanded(
           child: _async(context, libs, (list) {
-            return ListView.separated(
+            return PageWidth(builder: (c, inset) => ListView.separated(
+              padding: pageInsetsSafe(c, inset),
               itemCount: list.length,
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, i) {
@@ -417,7 +440,7 @@ class _LibrariesTab extends ConsumerWidget {
                 final id = l['ItemId'] as String?;
                 return ListTile(
                   leading: const Icon(Icons.video_library_rounded),
-                  title: Text('${l['Name'] ?? '—'}'),
+                  title: Text('${l['Name'] ?? '-'}'),
                   subtitle: Text(loc.adminLibrarySubtitle(
                       '${l['CollectionType'] ?? loc.adminCollectionTypeMixed}',
                       locations)),
@@ -450,8 +473,9 @@ class _LibrariesTab extends ConsumerWidget {
                         ),
                 );
               },
-            );
-          }),
+            ));
+          }, onRetry: () => ref.invalidate(adminLibrariesProvider),
+    ),
         ),
       ],
     );
@@ -467,16 +491,18 @@ class _TasksTab extends ConsumerWidget {
     return _async(context, tasks, (list) {
       return RefreshIndicator(
         onRefresh: () async => ref.invalidate(adminTasksProvider),
-        child: ListView.separated(
+        child: PageWidth(builder: (c, inset) => ListView.separated(
+          padding: pageInsetsSafe(c, inset),
           itemCount: list.length,
           separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, i) {
             final t = list[i];
             final state = '${t['State'] ?? 'Idle'}';
             final running = state == 'Running';
+            final pct = (t['CurrentProgressPercentage'] as num?)?.round();
             return ListTile(
-              title: Text('${t['Name'] ?? '—'}'),
-              subtitle: Text(state),
+              title: Text('${t['Name'] ?? '-'}'),
+              subtitle: Text(running && pct != null ? '$state · $pct%' : state),
               trailing: IconButton(
                 tooltip: l.adminRunNow,
                 icon: Icon(running
@@ -507,9 +533,10 @@ class _TasksTab extends ConsumerWidget {
               ),
             );
           },
-        ),
+        )),
       );
-    });
+    }, onRetry: () => ref.invalidate(adminTasksProvider),
+    );
   }
 }
 
@@ -565,7 +592,8 @@ class _SessionsTab extends ConsumerWidget {
     return _async(context, sessions, (list) {
       return RefreshIndicator(
         onRefresh: () async => ref.invalidate(adminSessionsProvider),
-        child: ListView.separated(
+        child: PageWidth(builder: (c, inset) => ListView.separated(
+          padding: pageInsetsSafe(c, inset),
           itemCount: list.length,
           separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, i) {
@@ -584,9 +612,10 @@ class _SessionsTab extends ConsumerWidget {
               ),
             );
           },
-        ),
+        )),
       );
-    });
+    }, onRetry: () => ref.invalidate(adminSessionsProvider),
+    );
   }
 }
 
@@ -598,7 +627,8 @@ class _ActivityTab extends ConsumerWidget {
     return _async(context, activity, (list) {
       return RefreshIndicator(
         onRefresh: () async => ref.invalidate(adminActivityProvider),
-        child: ListView.separated(
+        child: PageWidth(builder: (c, inset) => ListView.separated(
+          padding: pageInsetsSafe(c, inset),
           itemCount: list.length,
           separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, i) {
@@ -613,29 +643,24 @@ class _ActivityTab extends ConsumerWidget {
                     ? Theme.of(context).colorScheme.error
                     : null,
               ),
-              title: Text('${a['Name'] ?? '—'}',
+              title: Text('${a['Name'] ?? '-'}',
                   maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle:
                   a['ShortOverview'] != null ? Text('${a['ShortOverview']}') : null,
-              trailing: Text(_shortDate(a['Date'] as String?),
+              trailing: Text(_shortDate(context, a['Date'] as String?),
                   style: Theme.of(context).textTheme.bodySmall),
             );
           },
-        ),
+        )),
       );
-    });
+    }, onRetry: () => ref.invalidate(adminActivityProvider),
+    );
   }
 }
 
-String _shortDate(String? iso) {
-  if (iso == null) return '';
-  final d = DateTime.tryParse(iso)?.toLocal();
-  if (d == null) return '';
-  final mm = d.month.toString().padLeft(2, '0');
-  final dd = d.day.toString().padLeft(2, '0');
-  final hh = d.hour.toString().padLeft(2, '0');
-  final min = d.minute.toString().padLeft(2, '0');
-  return '$mm/$dd $hh:$min';
+String _shortDate(BuildContext context, String? iso) {
+  final d = iso == null ? null : DateTime.tryParse(iso);
+  return d == null ? '' : shortDateTime(context, d);
 }
 
 // Public wrappers so the admin landing can route to each section as its own

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../api/jellyfin_client.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../state/seerr_providers.dart';
 import '../routing/app_shell.dart';
 import '../models/base_item.dart';
 import '../state/library_providers.dart';
@@ -29,12 +30,13 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   // The include-item-types query for each filter id (not user-facing).
+  // People have no types here: they come from a search of their own.
   static const _filterTypes = <String, String>{
-    'all': 'Movie,Series,Episode,BoxSet,MusicAlbum,MusicArtist',
+    'all': 'Movie,Series,Episode,BoxSet,MusicAlbum,MusicArtist,Audio',
     'movies': 'Movie',
     'shows': 'Series',
     'episodes': 'Episode',
-    'music': 'MusicAlbum,MusicArtist',
+    'music': 'MusicAlbum,MusicArtist,Audio',
   };
 
   // The filter chips as (id, localized label). A function so labels localize.
@@ -44,6 +46,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ('shows', l.browseShows),
         ('episodes', l.browseEpisodes),
         ('music', l.browseMusic),
+        ('people', l.browsePeople),
       ];
   String _filter = 'all';
   final _controller = TextEditingController();
@@ -85,18 +88,36 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _error = null;
     });
     try {
-      final res = await ref.read(jellyfinClientProvider).getItems(
-            baseUrl: session.baseUrl,
-            userId: session.userId,
-            token: session.accessToken,
-            searchTerm: query,
-            includeItemTypes: _filterTypes[_filter],
-            recursive: true,
-            limit: 60,
-          );
+      final client = ref.read(jellyfinClientProvider);
+      final types = _filterTypes[_filter];
+      // Titles and music from the library search; people (for All and
+      // People) from theirs, side by side.
+      final itemsReq = types == null
+          ? Future.value(const <BaseItemDto>[])
+          : client
+              .getItems(
+                baseUrl: session.baseUrl,
+                userId: session.userId,
+                token: session.accessToken,
+                searchTerm: query,
+                includeItemTypes: types,
+                recursive: true,
+                limit: 60,
+              )
+              .then((r) => r.items);
+      final peopleReq = _filter == 'all' || _filter == 'people'
+          ? client.searchPeople(
+              baseUrl: session.baseUrl,
+              userId: session.userId,
+              token: session.accessToken,
+              searchTerm: query,
+            )
+          : Future.value(const <BaseItemDto>[]);
+      final items = await itemsReq;
+      final people = await peopleReq;
       if (!mounted || reqId != _requestId) return; // stale response
       setState(() {
-        _results = res.items;
+        _results = mergeSearchResults(items, people);
         _searched = true;
       });
     } on JellyfinException catch (e) {
@@ -123,6 +144,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _controller.text = term;
     _saveRecent(term);
     _search(term);
+  }
+
+  /// Opens a result. The search box gives up focus first: it would take it
+  /// back on the way back, and bring the keyboard up over the results every
+  /// time.
+  void _open(BaseItemDto item) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    context.push('/item', extra: item);
   }
 
   @override
@@ -238,7 +267,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             itemCount: latest.length > 12 ? 12 : latest.length,
             itemBuilder: (context, i) => PosterTile(
               item: latest[i],
-              onTap: () => context.push('/item', extra: latest[i]),
+              onTap: () => _open(latest[i]),
             ),
           ),
         ],
@@ -259,10 +288,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return _idleLanding();
     }
     if (_results.isEmpty) {
+      // Not on the server: with Seerr connected, Discover can find it to ask
+      // for (movies and shows; Seerr has no music or single episodes).
+      final term = _controller.text.trim();
+      final discover = ref.watch(seerrConfiguredProvider) &&
+          term.isNotEmpty &&
+          const {'all', 'movies', 'shows'}.contains(_filter);
       return EmptyState(
         icon: Icons.search_off_rounded,
         title: l.browseNoResults,
-        message: l.browseTryDifferentSearch,
+        message: discover
+            ? l.browseNotOnServer(term)
+            : l.browseTryDifferentSearch,
+        action: discover
+            ? FilledButton.icon(
+                onPressed: () {
+                  ref.read(seerrQueryProvider.notifier).set(term);
+                  context.push('/discover?tab=search');
+                },
+                icon: const Icon(Icons.travel_explore_rounded),
+                label: Text(l.browseSearchInDiscover),
+              )
+            : null,
       );
     }
     return GridView.builder(
@@ -279,10 +326,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         onceKey: _results[i].id,
         child: PosterTile(
           item: _results[i],
-          onTap: () => context.push('/item', extra: _results[i]),
+          onTap: () => _open(_results[i]),
         ),
       ),
     );
   }
 }
 
+
+/// A search's titles and music, then the people found, as one list. A
+/// musician is both an artist and a person on the server: shown once, as
+/// the artist, whose page has the albums.
+List<BaseItemDto> mergeSearchResults(
+    List<BaseItemDto> items, List<BaseItemDto> people) {
+  final artists = {
+    for (final i in items)
+      if (i.type == 'MusicArtist') i.name.toLowerCase(),
+  };
+  final seen = {for (final i in items) i.id};
+  return [
+    ...items,
+    for (final p in people)
+      if (!artists.contains(p.name.toLowerCase()) && seen.add(p.id)) p,
+  ];
+}

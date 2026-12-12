@@ -129,7 +129,7 @@ MusicMetadata _metadataFor(Ref ref, BaseItemDto t) {
     final tag = t.albumPrimaryImageTag ?? t.primaryImageTag;
     // Auth travels in the URL: SMTC fetches the thumbnail directly, no headers.
     thumbnail = '${session.baseUrl}/Items/$imgId/Images/Primary'
-        '?api_key=${session.accessToken}&maxHeight=300'
+        '?ApiKey=${session.accessToken}&maxHeight=300'
         '${tag != null ? '&tag=$tag' : ''}';
   }
   return MusicMetadata(

@@ -8,11 +8,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../api/error_text.dart';
 import '../models/youtube_channel.dart';
 import '../models/youtube_history.dart';
 import '../models/youtube_video.dart';
 import '../services/shared_files.dart';
 import '../state/youtube_providers.dart';
+import '../widgets/download_progress.dart';
+import '../widgets/pick_bar.dart';
 import '../widgets/cached_image.dart';
 import '../widgets/context_menu.dart';
 import '../widgets/empty_state.dart';
@@ -260,7 +263,7 @@ class _SubscriptionCard extends ConsumerWidget {
                   ),
                 ),
                 PopupMenuButton<String>(
-                  tooltip: l.ytOptions,
+                  tooltip: l.commonMore,
                   onSelected: (v) {
                     if (v == 'unsub') {
                       ref
@@ -327,7 +330,7 @@ class _FeedTab extends ConsumerWidget {
         child: feed.when(
           loading: () => const YoutubeVideosSkeleton(),
           error: (e, _) => ErrorView(
-            message: '$e',
+            message: errorText(e),
             onRetry: () => ref.invalidate(youtubeFeedProvider),
           ),
           data: (res) {
@@ -719,11 +722,18 @@ class _LocalPlaylistRow extends ConsumerWidget {
                 ),
               ),
               PopupMenuButton<String>(
-                tooltip: l.ytOptions,
+                tooltip: l.commonMore,
                 onSelected: (v) async {
                   final n = ref.read(youtubeLocalPlaylistsProvider.notifier);
                   if (v == 'delete') {
-                    await n.delete(playlist.id);
+                    final ok = await confirm(
+                      context,
+                      title: l.ytDeletePlaylistTitle,
+                      message: l.ytDeletePlaylistBody(playlist.name),
+                      confirmLabel: l.commonDelete,
+                      destructive: true,
+                    );
+                    if (ok) await n.delete(playlist.id);
                   } else if (v == 'rename') {
                     final controller =
                         TextEditingController(text: playlist.name);
@@ -807,7 +817,8 @@ class _DownloadsTabState extends ConsumerState<_DownloadsTab> {
     final ok = await confirm(context,
         title: l.ytDeleteSelectedTitle(_selected.length),
         message: l.ytDeleteSelectedConfirm,
-        confirmLabel: l.commonDelete);
+        confirmLabel: l.commonDelete,
+        destructive: true);
     if (ok != true || !mounted) return;
     final n = ref.read(youtubeDownloadsProvider.notifier);
     final ids = _selected.toList();
@@ -820,11 +831,16 @@ class _DownloadsTabState extends ConsumerState<_DownloadsTab> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final downloads =
         ref.watch(youtubeDownloadsProvider).asData?.value ?? const [];
     final folder = ref
         .watch(youtubeDownloadFolderLabelProvider(YtDownloadKind.video))
+        .asData
+        ?.value;
+    // Audio goes to a folder of its own (Music/Fathom on Android): the empty
+    // page named only the video one.
+    final audioFolder = ref
+        .watch(youtubeDownloadFolderLabelProvider(YtDownloadKind.audio))
         .asData
         ?.value;
     final hasFfmpeg = ref.watch(ffmpegAvailableProvider).asData?.value ?? true;
@@ -838,7 +854,10 @@ class _DownloadsTabState extends ConsumerState<_DownloadsTab> {
         icon: Icons.download_rounded,
         title: l.ytNoDownloadsTitle,
         message: hasFfmpeg
-            ? l.ytDownloadsEmptyFfmpeg(folder ?? l.ytDownloadsFolder)
+            ? (audioFolder != null && audioFolder != folder
+                ? l.ytDownloadsEmptyTwoFolders(
+                    folder ?? l.ytDownloadsFolder, audioFolder)
+                : l.ytDownloadsEmptyFfmpeg(folder ?? l.ytDownloadsFolder))
             : l.ytDownloadsEmptyNoFfmpeg,
       );
     }
@@ -850,30 +869,18 @@ class _DownloadsTabState extends ConsumerState<_DownloadsTab> {
         // instead (see _DownloadRow), alongside its other actions rather than
         // as its own prominent affordance for something done rarely.
         if (_selectionMode)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Row(
-              children: [
-                Text(l.ytNSelected(_selected.length),
-                    style: theme.textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w600)),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => _selectAll(doneIds),
-                  child: Text(l.ytSelectAll),
-                ),
-                IconButton(
-                  tooltip: l.commonCancel,
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: _exitSelection,
-                ),
-                IconButton(
-                  tooltip: l.commonDelete,
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  onPressed: _selected.isEmpty ? null : _deleteSelected,
-                ),
-              ],
-            ),
+          PickBar(
+            count: _selected.length,
+            onCancel: _exitSelection,
+            onSelectAll: () => _selectAll(doneIds),
+            actions: [
+              PickAction(
+                Icons.delete_outline_rounded,
+                l.commonDelete,
+                _deleteSelected,
+                danger: true,
+              ),
+            ],
           ),
         Expanded(
           child: ListView.separated(
@@ -981,7 +988,15 @@ class _DownloadRow extends ConsumerWidget {
       ContextMenuAction(
         icon: Icons.remove_circle_outline_rounded,
         label: l.ytRemoveFromList,
-        onTap: () => n.remove(d.id),
+        onTap: () {
+          final messenger = ScaffoldMessenger.of(context);
+          n.remove(d.id);
+          // The row goes, the file doesn't: say so, so it isn't mistaken
+          // for deleting.
+          if (d.filePath != null) {
+            showSnackOn(messenger, l.ytRemovedKeptFile);
+          }
+        },
       ),
       if (d.filePath != null)
         ContextMenuAction(
@@ -1003,11 +1018,19 @@ class _DownloadRow extends ConsumerWidget {
 
     final status = switch (d.status) {
       YtDownloadStatus.queued => l.ytDownloadWaiting,
-      YtDownloadStatus.downloading =>
-        d.stage == 'audio' ? l.ytDownloadingAudio : l.ytDownloadingVideo,
+      // The stage, then how far along it is: "Downloading video  ·  45%  ·
+      // 120 MB of 300 MB  ·  1m left". Video and audio are fetched one after
+      // the other, so each counts its own way to 100%.
+      YtDownloadStatus.downloading => [
+          d.stage == 'audio' ? l.ytDownloadingAudio : l.ytDownloadingVideo,
+          downloadProgressLine(l,
+              progress: d.progress,
+              totalBytes: d.totalBytes,
+              timeLeft: d.timeLeft),
+        ].where((s) => s.isNotEmpty).join(downloadPartsSeparator),
       // Merging has no progress of its own; saying so beats a frozen bar.
       YtDownloadStatus.merging => l.ytDownloadMerging,
-      YtDownloadStatus.done => [d.sizeLabel, l.ytDownloadSaved].where((s) => s.isNotEmpty).join('  ·  '),
+      YtDownloadStatus.done => [d.sizeLabel, l.ytDownloadSaved].where((s) => s.isNotEmpty).join(downloadPartsSeparator),
       YtDownloadStatus.failed => d.error ?? l.ytFailed,
       YtDownloadStatus.cancelled => l.ytDownloadCancelled,
     };
@@ -1038,7 +1061,14 @@ class _DownloadRow extends ConsumerWidget {
         // The whole point of downloading is watching it later, offline. Tapping
         // the row plays the file from disk rather than re-streaming it, unless
         // a bulk selection is in progress, where a tap toggles instead.
-        onTap: selecting ? onToggle : (playable ? play : null),
+        // A failed one is tried again, as on the Jellyfin downloads.
+        onTap: selecting
+            ? onToggle
+            : playable
+                ? play
+                : d.status == YtDownloadStatus.failed
+                    ? () => n.retry(d.id)
+                    : null,
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Row(
@@ -1091,13 +1121,16 @@ class _DownloadRow extends ConsumerWidget {
                         style: theme.textTheme.titleSmall
                             ?.copyWith(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
+                    // Two lines while downloading, so a phone's narrow row
+                    // keeps the size and time left rather than cutting them.
                     Text(status,
-                        maxLines: 1,
+                        maxLines: d.isActive ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: d.status == YtDownloadStatus.failed
                               ? scheme.error
                               : scheme.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         )),
                     if (d.isActive) ...[
                       const SizedBox(height: 6),
@@ -1117,10 +1150,16 @@ class _DownloadRow extends ConsumerWidget {
                   icon: const Icon(Icons.close_rounded),
                   onPressed: () => n.cancel(d.id),
                 )
-              else
+              else ...[
+                if (d.status == YtDownloadStatus.failed)
+                  IconButton(
+                    tooltip: l.commonRetry,
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: () => n.retry(d.id),
+                  ),
                 Builder(builder: (btnContext) {
                   return IconButton(
-                    tooltip: l.ytOptions,
+                    tooltip: l.commonMore,
                     icon: const Icon(Icons.more_vert_rounded),
                     onPressed: () {
                       final box =
@@ -1135,6 +1174,7 @@ class _DownloadRow extends ConsumerWidget {
                     },
                   );
                 }),
+              ],
             ],
           ),
         ),
@@ -1191,7 +1231,8 @@ class _HistoryTab extends ConsumerWidget {
     final ok = await confirm(context,
         title: l.ytClearHistory,
         message: l.ytClearHistoryConfirm,
-        confirmLabel: l.commonClear);
+        confirmLabel: l.commonClear,
+        destructive: true);
     if (ok) await ref.read(youtubeHistoryProvider.notifier).clear();
   }
 }
@@ -1625,7 +1666,7 @@ class _Results extends ConsumerWidget {
     return async.when(
       loading: () => const YoutubeVideosSkeleton(),
       error: (e, _) => ErrorView(
-        message: '$e',
+        message: errorText(e),
         onRetry: () => ref.invalidate(youtubeSearchProvider),
       ),
       data: (res) {

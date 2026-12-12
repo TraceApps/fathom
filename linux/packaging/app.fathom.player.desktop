@@ -2,7 +2,7 @@
 Type=Application
 Name=Fathom
 GenericName=Media Player
-Comment=A modern Jellyfin client
+Comment=An all-in-one Jellyfin client
 Exec=fathom
 Icon=app.fathom.player
 Terminal=false
