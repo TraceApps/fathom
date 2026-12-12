@@ -4,7 +4,7 @@
 
 On first launch, Fathom asks for your Jellyfin server:
 
-1. Enter your **server address**, for example `http://192.168.1.10:8096` or `https://jellyfin.example.com`, or press **Find Servers on My Network** to have Fathom look for it.
+1. Enter your **Server Address**, for example `http://192.168.1.10:8096` or `https://jellyfin.example.com`, and press **Connect**, or press **Find Servers on My Network** to have Fathom look for it.
 2. Sign in with your **Jellyfin username and password**.
 
 That is all that is required. The optional integrations below stay off until you set them up.
@@ -16,6 +16,9 @@ That is all that is required. The optional integrations below stay off until you
     If your server has Jellyfin Quick Connect enabled, press **Use Quick Connect** instead of typing a password. Fathom shows a code: open Quick Connect on a device where you're already signed in to Jellyfin and enter it there.
 
 Once connected, your libraries, Home layout, resume list, and Next Up appear straight away.
+
+- **At home and away**: tap your server under **Account** in **Settings** and give it a **Home Address** and a **Remote Address**. Fathom uses the home one on your own network and the remote one everywhere else, switching by itself.
+- **More accounts or servers**: **Settings → Accounts** adds another Jellyfin user or server, and switches between them without signing in again.
 
 ## Optional integrations
 
@@ -55,6 +58,8 @@ A complete YouTube client with no account and no ads. Turn on **Enable YouTube**
 
 Turn on **Radio** in **Settings**. Add stations by URL or search the built-in [radio-browser.info](https://www.radio-browser.info) directory, organize them into groups and favorites, and play them with live time-shift (pause and rewind a live stream). See [Features → Internet radio](features.md#internet-radio).
 
+**Watch Together** and **Movie Night Wheel** have switches in **Settings** too, and both start on.
+
 ### Ratings
 
 Detail pages show the community score from your server, and Rotten Tomatoes and IMDb scores when Seerr or MDBList is connected. Letterboxd, Metacritic, Trakt, and others come from [MDBList](https://mdblist.com). Choose the sources you want in **Settings → Ratings**. The MDBList ones need MDBList connected: **Settings → Connections → Add Connection → MDBList** (the Ratings page links there too), with the free API key from your Preferences on mdblist.com. **Save & Test** checks that MDBList takes the key.
@@ -64,6 +69,6 @@ Detail pages show the community score from your server, and Rotten Tomatoes and 
 - **Themes**: **Auto** (follows your system), **Light**, or **Dark**, with **AMOLED Black** and a custom accent color.
 - **Interface Size** (Linux and Windows): make everything bigger or smaller. **Automatic** follows your display, and on Linux it also sizes up on a dense screen, such as a 4K monitor, when your desktop's scaling is left at 100%.
 - **Home**: rearrange the rows to taste.
-- **Player**: video fit, default playback speed, a **Control Bar** you can style (**Glass**, **Dark Glass**, or **No Glass**), and remappable keyboard shortcuts.
+- **Player**: **Video Fit**, **Default Speed**, and a **Control Bar** you can style (**Glass**, **Dark Glass**, or **No Glass**). On Linux and Windows, **Keyboard Shortcuts** in **Settings** remaps the player's keys.
 - **Search your settings**: the Settings screen has its own search, so you do not have to hunt for an option.
 - **Language**: Fathom follows your device's or desktop's language. Every language translated so far is used automatically; anything not yet translated shows in English. To add or improve a language, see [Translations](contributing.md#translations).

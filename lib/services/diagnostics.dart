@@ -2,8 +2,8 @@ import 'dart:collection';
 import 'dart:io';
 
 /// A lightweight in-memory ring buffer of diagnostic log lines plus a report
-/// builder. When the user turns on Diagnostic logging (Settings > Playback >
-/// Advanced), the player creates a verbose libmpv logger and feeds its lines
+/// builder. When the user turns on Diagnostic Logging (Settings > Diagnostics),
+/// the player creates a verbose libmpv logger and feeds its lines
 /// here, and records a line each time playback opens. The user can then copy
 /// the whole report into a bug report, so playback/streaming issues can be read
 /// from a real log instead of guessed from a description.

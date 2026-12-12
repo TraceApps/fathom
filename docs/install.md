@@ -38,7 +38,7 @@ Once it runs, Fathom can keep itself up to date. See [Updates and channels](upda
 
 ## Windows
 
-Two options, same build either way:
+Fathom needs 64-bit Windows 10 or 11. Two options, same build either way:
 
 - **`Fathom-Setup-x64.exe`**: a real installer with a Start Menu entry and uninstaller. Installs per-user (no admin prompt), so it stays fully compatible with Fathom's own in-app updater.
 - **`Fathom-windows-x64.zip`**: extract it and run `fathom.exe` from the `Fathom` folder, no install step at all. Keep that folder somewhere you can write to (not Program Files), so in-app updates can replace it.

@@ -5,7 +5,7 @@ site_description: >-
 site_url: https://traceapps.github.io/fathom/
 repo_url: https://github.com/TraceApps/fathom
 repo_name: TraceApps/fathom
-edit_uri: edit/main/docs/
+edit_uri: edit/dev/docs/
 copyright: Fathom is free software under the GNU AGPL-3.0 license.
 
 theme:
@@ -76,7 +76,7 @@ nav:
       - Updates and channels: updates.md
       - Backup and restore: backup.md
   - Features:
-      - Library and player: features.md
+      - Features: features.md
       - YouTube: youtube.md
   - Help:
       - Troubleshooting: troubleshooting.md

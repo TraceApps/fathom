@@ -1,4 +1,4 @@
-# Library and player
+# Features
 
 ## Your library
 
@@ -15,9 +15,10 @@
 - **Tidy up Continue Watching**: **Remove from Continue Watching** in a card's context menu takes that show or film off the row until you watch it again. If it had a resume point, that is cleared on the server too, so Jellyfin's other apps agree. Nothing is marked watched.
 - **Home banner**: the banner at the top of Home mixes a few things you are in the middle of with what was added recently. Pick its style (**Carousel**, **Detailed**, or **Hidden**) with **Home Banner** under **Settings → Home**.
 - **What's downloading and what's coming**: with [Sonarr, Radarr or Lidarr](#sonarr-radarr-and-lidarr) connected, Home gains two rows, **Downloading Now** and **Coming This Week**.
-- **Movie Night Wheel**: when nobody can decide, spin for it. Open it from the **Watchlist** page, or from a SyncPlay session so a group can decide together. It starts with everything on your Watchlist; add other movies and shows with **Add from Your Library** (they stay on the wheel for next time), and untick any you'd rather skip tonight. Narrow it with **Unwatched**, **Under 2 Hours** or a genre, then pick a mode: **Last One Standing** knocks a title out on every spin, **Single Spin** takes the first result, and **Best of 3** wants a title to win twice. From the winner, **Play** starts it (a show starts at its Next Up episode, or the first one), and you can put it on or take it off the Watchlist. **Mute Sounds** silences the ticking, and in a SyncPlay group **Play for Group** starts the winner for everyone. The mode and the titles you untick are remembered; the filters start fresh each time. Don't need it? Turn off **Movie Night Wheel** in **Settings**.
+- **Movie Night Wheel**: when nobody can decide, spin for it. Open it from the **Watchlist** page, or from a **Watch Together** group so everyone can decide together. It starts with everything on your Watchlist; add other movies and shows with **Add from Your Library** (they stay on the wheel for next time), and untick any you'd rather skip tonight. Narrow it with **Unwatched**, **Under 2 Hours** or a genre, then pick a mode: **Last One Standing** knocks a title out on every spin, **Single Spin** takes the first result, and **Best of 3** wants a title to win twice. From the winner, **Play** starts it (a show starts at its Next Up episode, or the first one), and you can put it on or take it off the Watchlist. **Trailer** plays the winner's trailer and **Spin Again** starts over. **Mute Sounds** silences the ticking, and in a Watch Together group **Play for Group** starts the winner for everyone. The mode and the titles you untick are remembered; the filters start fresh each time. Don't need it? Turn off **Movie Night Wheel** in **Settings**.
 - **Music**: albums, a play queue, now playing (with a mini player along the bottom while you browse, and **Stop** on it to end the music, or YouTube audio, and put it away), shuffle and repeat, synced lyrics with an online fallback, and plays reported to your server (so a scrobbler plugin on the server sees them). The now-playing screen flips between artwork and lyrics. **Volume Leveling** (**Settings → Audio & Subtitles**) plays songs at a similar loudness, **Per Track** or **Per Album**, from the levels stored in your files, with **Untagged Music** setting the level for songs that have none.
-- **Live TV and DVR**: a channel list, an EPG guide, recording with series rules, and tuner and guide-provider setup.
+- **Live TV and DVR**: **Guide**, **Channels** and **Recordings** tabs. Record one program or the whole series (**Record Series**), with **Start Before** and **Stop After** padding, from the guide, a program's page, or the record button while you watch. Tuners and guide providers are set up under **Administration**.
+- **Play on Another Device**: **Play On** on a title's page lists the other Jellyfin apps signed in to your server that can be controlled, and starts the title there.
 
 ## The player
 
@@ -25,13 +26,14 @@ The same player drives Jellyfin and [YouTube](youtube.md): one control bar, one 
 
 - **mpv-grade playback** through media_kit and libmpv: direct play with a transcode fallback, hardware decoding, and proper subtitle and audio track selection.
 - **Two video engines on Android**: **Video Player (Android)** under **Settings → Player** is **Automatic (ExoPlayer on TV)** at first: ExoPlayer on a TV, where it plays 4K and HDR smoothly, and media_kit on phones and tablets. **ExoPlayer (native, 4K/HDR)** or **media_kit (libmpv)** uses that one everywhere.
-- **Click or tap the picture**: a click plays or pauses. On a touchscreen, a tap first brings the controls up, and a tap with them showing plays or pauses. Double-tap the left or right side to skip back or forward, and the middle for fullscreen. On a phone, swipe up or down on the left side for brightness and on the right for volume (in the media_kit player).
+- **Click or tap the picture**: a click plays or pauses. On a touchscreen, a tap first brings the controls up, and a tap with them showing plays or pauses. In the media_kit player, double-tap the left or right side to skip back or forward, and the middle for fullscreen, and in the Jellyfin player on a phone, swipe up or down on the left side for brightness and on the right for volume. ExoPlayer has the tap only.
 - **Picture in picture**: shrink a video into a floating mini player and keep browsing, or, on a computer, **Pop Out to Desktop** opens it in a resizable, always-on-top window of its own. The mini player button is there in fullscreen too, and leaves fullscreen first. On Android phones and tablets, leaving Fathom while a Jellyfin or YouTube video is open (going home, or switching apps from recents or the taskbar) floats it into the system's picture-in-picture window, with its own back, Play/Pause, and forward buttons. Expanding the window brings back the player as you left it, in or out of fullscreen. A video docked in the mini player doesn't float when you leave. If nothing floats, check that picture-in-picture is allowed for Fathom in Android's settings (Apps > Fathom, or Special app access > Picture-in-picture).
 - **Up Next**: for an episode that has a next one (or a video with one after it in a playlist), an Up Next card or compact Netflix-style pill appears during the credits and rolls into the next episode. Pick the style, and how long it waits before auto-skipping (the whole credits or a short countdown), under **Settings → Player**, or turn **Autoplay Next** off and use its Play Now button.
 - **Audio passthrough**: bitstream Dolby Digital, DTS, and Dolby Atmos straight to an AV receiver instead of decoding to stereo. Turn on **Audio Passthrough** under **Settings → Player** (on Android, ExoPlayer does this by itself when the TV or receiver takes it).
 - **Skip intros and credits**: **Auto-Skip Intros** and **Auto-Skip Credits** (**Settings → Player**) skip them without a tap, when your server has a Media Segments provider. On a computer, **Smooth Motion (Display Sync)** paces video to the monitor to cut judder.
 - **Boost Dialogue**: makes speech easier to hear and evens out loud scenes, for late nights and small speakers. Quiet dialogue comes up and loud scenes come down, with a ceiling so nothing clips. Turn it on under **Settings → Audio & Subtitles**, or from the **Audio** menu in the player (in the YouTube player too); either way it's remembered. It works on movies, shows, Live TV, and YouTube (Shorts too), on Android (both video engines; Android 9 or later with media_kit), Linux, and Windows. It can't change surround sound sent to a receiver untouched (passthrough): the Audio menu says so when that's what's playing. It never turns the volume up past 100%.
-- **Tune it to taste**: video fit, playback speed, a **Control Bar** you can style (**Glass**, **Dark Glass**, or **No Glass**), remappable keyboard shortcuts, and scrub-preview thumbnails.
+- **Tune it to taste**: video fit, playback speed, a **Control Bar** you can style (**Glass**, **Dark Glass**, or **No Glass**), and scrub-preview thumbnails.
+- **Keyboard**, on a computer: **Space** or **K** plays and pauses, **Left** and **Right** skip back 10 and forward 30 seconds, **Up** and **Down** change the volume, **M** mutes, **F** toggles fullscreen, and **Esc** leaves it. Change any of them under **Settings → Keyboard Shortcuts**.
 - **Foldable phones**: half-fold the phone with the crease across the screen (tabletop) and the video takes the standing half, with the controls on the flat half. The YouTube player does the same, in its watch page and in fullscreen.
 
 ### Subtitles and audio tracks
@@ -50,7 +52,7 @@ Open the settings gear in the control bar and choose **Playback Info** for a rea
 - **Decoder**: whether hardware decoding actually engaged (for example `Hardware (vaapi)` vs `Software`), and dropped-frame counts.
 - **General**: container, buffer, and A/V sync.
 
-It works in both the Jellyfin and YouTube players, and stays put when you enter fullscreen.
+It works in the Jellyfin player and in the YouTube player on phones, tablets and computers, and stays put when you enter fullscreen. In ExoPlayer (the Jellyfin player on Android TV) it shows the video, audio, dropped frames and buffer, without the play method or decoder.
 
 ## Offline downloads
 
@@ -66,7 +68,7 @@ Download a movie, an episode, a whole season or series, a Live TV recording, a t
 
 ## Sleep timer
 
-Every player has one, from the gear menu or the moon button in the top bar: music, video, YouTube, and radio. Pick 15, 30, 45, 60, 90 or 120 minutes, or **End of Track**, **End of Episode** or **End of Video** (radio has the timed choices only). The sound fades out over the last 15 seconds rather than cutting off, and the button shows the time left while it runs.
+Every player has one, from the gear menu or the moon button in the top bar: music, video, YouTube (not on Android TV), and radio. Pick 15, 30, 45, 60, 90 or 120 minutes, or **End of Track**, **End of Episode** or **End of Video** (radio has the timed choices only). The sound fades out over the last 15 seconds rather than cutting off, and the button shows the time left while it runs.
 
 ## Internet radio
 
@@ -94,15 +96,15 @@ Fathom on Android TV is driven with the remote alone.
 - **Getting around**: Left goes to the side menu from anywhere and lands on the section you're in; Right comes back. A page opens with the remote on its first item, and what sits above it (a search box, **Filter**, **Sort**) is one press of Up away.
 - **The remote's media buttons** work in every player: **Play**, **Pause**, **Rewind**, **Fast Forward** (not on live channels, which have nowhere to seek to), and **Next** and **Previous** for episodes. Holding Rewind or Fast Forward keeps stepping; the others act once per press.
 - **Typing**: every text field, including the ones in **Administration** and **Profile**, opens the on-screen TV keyboard on Select. Its **→** key finishes: on the server address it connects, and on the password it signs in. A keyboard connected to the TV (Bluetooth or USB) types straight into it, and its Enter finishes too. The keyboard key beside the microphone switches to the TV's own keyboard for that field, which is the one a phone's remote app types into.
-- **Reordering**: in **Home Layout** and **Navigation**, each row has **Move Up** and **Move Down**, since a remote can't drag.
+- **Reordering**: in **Home Layout**, **Navigation**, a playlist, and **Customize Discover**, each row has **Move Up** and **Move Down**, since a remote can't drag.
 - **Left to a phone or a computer**: picking several titles at once (**Select**), and the long-press menus on posters.
 - **A TV that isn't an Android TV** (a computer on the TV, an HTPC): **Force TV Mode** under **Settings → Appearance** gives it this remote interface, after a restart.
 
 ## Requests, ratings, and watch together
 
-- **Seerr (optional)**: browse and request titles in the **Discover** section (long-press or right-click a poster for **Details** or **Request**), then approve, decline, or manage requests without leaving the page, with download progress shown right on the detail view. When **Search** finds nothing on your server for a movie or show, it offers **Search in Discover**, which opens Discover's Search with the same words, ready to request. With [Sonarr or Radarr](#sonarr-radarr-and-lidarr) connected too, the requests waiting for you are also listed in **Manage > Activity**, and a requested title opens straight in the app that's downloading it. Set it up in [First-run setup](setup.md#seerr-requests).
+- **Seerr (optional)**: browse and request titles in the **Discover** section (long-press or right-click a poster for **Details** or **Request**), then approve, decline, or manage requests without leaving the page, with download progress shown right on the detail view. When **Search** finds nothing on your server for a movie or show, it offers **Search in Discover**, which opens Discover's Search with the same words, ready to request. With [Sonarr or Radarr](#sonarr-radarr-and-lidarr) connected too, the requests waiting for you are also listed in **Manage > Activity**, and a requested title opens straight in the app that's downloading it. **Customize Discover** reorders or hides its rows, and **Add Slider** adds a row of your own by movie genre, TV genre, or keyword. Set it up in [First-run setup](setup.md#seerr-requests).
 - **Ratings that matter to you**: Rotten Tomatoes, IMDb, and community scores, plus Letterboxd, Metacritic, Trakt, and others through MDBList.
-- **Watch together**: SyncPlay-based shared playback that interoperates with the official Jellyfin apps and other clients, not only with other Fathom users.
+- **Watch Together**: shared playback built on Jellyfin's SyncPlay, so it works with the official Jellyfin apps and other clients, not only other Fathom users. Open it from your profile menu to **Create Group** or **Join** one. Don't need it? Turn off **Watch Together** in **Settings**.
 
 ## Sonarr, Radarr and Lidarr
 
@@ -210,7 +212,7 @@ The apps' one-time setup (indexers, download clients, custom formats, and media 
 
 ## Server administration
 
-Run most of Jellyfin from the app, without opening the web dashboard: manage users, libraries, scheduled tasks, active sessions, devices, API keys, playback and transcoding, networking, branding, Live TV and DVR, backups, and plugins (with the plugin catalog and its repositories), read the activity log and the server's logs, and restart or shut down the server. Each plugin's configuration is an in-app form (toggles, fields, and add/remove lists), with a raw-JSON option if you prefer, and plugin logos show in the list.
+Run most of Jellyfin from the app, without opening the web dashboard: manage users, libraries (with **Scan All Libraries** or one at a time), scheduled tasks, active sessions (and **Send Message** to one), devices, API keys, playback and transcoding, networking, branding, Live TV and DVR, backups, and plugins (with the plugin catalog and its repositories), read the activity log and the server's logs, and restart or shut down the server. Each plugin's configuration is an in-app form (toggles, fields, and add/remove lists), with a raw-JSON option if you prefer, and plugin logos show in the list.
 
 **Backups** (on servers that offer them): create a backup of the server, choosing whether to include metadata, subtitles, and trickplay images alongside the database, see what each backup holds and the server version it was made on, and restore one. Backups are stored on the server itself. Restoring restarts the server and replaces everything changed since the backup was made, and should only be done onto the same Jellyfin version the backup came from.
 
@@ -219,7 +221,12 @@ Run most of Jellyfin from the app, without opening the web dashboard: manage use
 **Auto** (follows your system), **Light** or **Dark** themes, with **AMOLED Black** and a custom accent color, an Interface Size setting for high-resolution screens (desktop), a Home layout you can rearrange, a sidebar whose items you can reorder or hide (Libraries, Browse and Downloads each on their own), in-app updates with a Stable or Dev channel, system and in-app notifications, a Settings screen you can search, and a fully translatable interface. In a wide window, Settings and its pages keep to a centered column so a setting's name and its switch stay close together.
 
 - **Ratings on posters**: **Rating on Cards** (**Settings → Appearance**) puts a rating badge on poster cards (off at first): **Community**, **Critics**, or **Auto** to pick.
-- **Several accounts**: keep more than one Jellyfin account (or server) signed in and switch between them without re-entering anything.
+- **Several accounts**: keep more than one Jellyfin account (or server) signed in and switch between them without re-entering anything, from **Settings → Accounts**.
+- **Home and Remote addresses**: tap your server under **Settings** to open **Server Addresses** and give it a **Home Address** for your own network and a **Remote Address** for everywhere else. Fathom switches between them by itself and shows which one it is using.
+- **Open on Startup** (**Settings → General**) picks the page Fathom opens on: **Home**, **Libraries**, or **Live TV**.
+- **Quick Connect**: **Quick Connect** in your profile menu approves the code another device shows while it signs in, so you don't type your password there.
+- **Profile**: **Change Photo** and **Change Password** from your profile.
+- **Backup & Restore** (**Settings → Backup & Restore**) saves your Fathom settings to a file and brings them back, on this device or another. See [Backup and restore](backup.md).
 - **Screen readers**: cards announce themselves as a single item with their title and year, every icon-only button carries a label, and the Movie Night Wheel names its titles and reads out each result.
 - **Reduced motion**: with the device's Reduce Motion (or Remove Animations) setting on, pages fade in without sliding, and what moves by itself (the playing bars, the recording dot, the sync pulse) holds still.
 - **Colors that read**: status colors are deepened in the light theme, so **Connected**, **Available** and **Pending** stay legible on a light page.

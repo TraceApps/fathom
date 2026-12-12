@@ -1,8 +1,8 @@
 # Roadmap
 
-What's done, what's next, and what's parked. The client is feature-complete for day-to-day use; the road to 1.0 is about stability and trust, plus one new feature: managing Sonarr, Radarr and Lidarr and the apps behind them.
+What's done, what's next, and what's parked. Fathom 1.0 is out: the road to it was about stability and trust, plus one new feature, managing Sonarr, Radarr and Lidarr and the apps behind them. Everything below "Road to 1.0" is what's in the app today.
 
-## Road to 1.0
+## Road to 1.0 (done)
 
 - [x] **0.13.1 stable**: released, then a run of 1.0 test builds (`1.0.0-dev01` onward) on the Dev channel.
 - [x] **Real-server tests**: the core flows (sign in, browse, search, play, resume, mark watched, favorites, subtitles) run in CI against real Jellyfin servers (10.8, 10.10 and the current release), so a break is caught by a failing check rather than by a user.
@@ -10,8 +10,8 @@ What's done, what's next, and what's parked. The client is feature-complete for 
 - [x] **Translations**: open to everyone on Weblate.
 - [x] **Sonarr, Radarr and Lidarr in Fathom**: Library, Calendar, Activity (queue, history, blocklist) and Wanted, with detail pages, searches (automatic and interactive), adding, monitoring (with the apps' own options), editing, renaming, deleting, picking several titles to change together, Manual Import, Import Library, Radarr's collections, shortcuts from Jellyfin's own pages, and Seerr requests in Discover. Also Prowlarr's indexers, Bazarr's subtitles, the download clients (qBittorrent and SABnzbd), more than one server of an app, notifications (on Android, while Fathom is closed too), right-click menus and keyboard shortcuts on a desktop, and Android TV.
 - [x] **Design pass**: one look and one way of doing things across the app: one Connections screen, one toolbar for every library, the same menus, errors and loading everywhere, readable colors in the light theme, and a remote that reaches everything on Android TV.
-- [ ] **1.0.0 release candidate**: bug fixes only, for a few weeks.
-- [ ] **1.0.0**
+- [x] **Test builds**: fourteen 1.0 test builds on the Dev channel (`1.0.0-dev01` to `1.0.0-dev14`).
+- [x] **1.0.0**: released.
 
 ## Done
 
@@ -38,6 +38,8 @@ What's done, what's next, and what's parked. The client is feature-complete for 
 - [x] Live TV, an EPG guide, and DVR with series rules
 - [x] Built-in ad-free YouTube client: search, subscriptions, playlists, comments, captions, chapters, Shorts, a play queue, theater mode, picture-in-picture, background audio, SponsorBlock, DeArrow, Return YouTube Dislike, and downloads that keep going in the background
 - [x] Internet radio with live time-shift
+- [x] Sonarr, Radarr and Lidarr (**Manage** in the side menu), with Prowlarr, Bazarr, qBittorrent and SABnzbd, and notifications that arrive with Fathom closed on Android
+- [x] Notifications: the bell, plus system notifications for updates, Seerr requests and Manage
 - [x] Seerr requests, ratings (Rotten Tomatoes, IMDb, community, and MDBList sources), watch together (SyncPlay), and casting to Chromecast and Google TV
 - [x] Server administration: users (every permission the web dashboard offers), libraries, scheduled tasks, sessions, transcoding, networking, branding, Live TV, backups, and plugins
 
@@ -46,7 +48,10 @@ What's done, what's next, and what's parked. The client is feature-complete for 
 - [x] One shared player across Jellyfin and YouTube, with a picture-in-picture mini player and a pop-out window
 - [x] A control bar you can style, remappable keyboard shortcuts, themes, an Interface Size setting for high-resolution screens, a sleep timer, and a searchable settings screen
 - [x] Layouts for foldable phones (tabletop) and screen reader support
-- [x] Full interface internationalization (English source of truth, Weblate-ready)
+- [x] Backup & Restore of your app settings between devices
+- [x] Finding Jellyfin servers on your network, and Diagnostics for bug reports
+- [x] Download progress on the Windows taskbar and Linux docks
+- [x] Full interface internationalization, translated on Weblate (English source of truth)
 
 ### Release and reach
 
@@ -67,6 +72,6 @@ What's done, what's next, and what's parked. The client is feature-complete for 
 
 ## Parked
 
-- DLNA and AirPlay casting: Chromecast covers most homes, and "Play on device" remote control covers the rest
+- DLNA and AirPlay casting: Chromecast covers most homes, and **Play on Another Device** (remote control of another Jellyfin app) covers the rest
 - YouTube watch-together (SyncPlay for YouTube): tiny audience and fragile against YouTube changes
 - Distribution packages (AUR, Flathub, .deb): the AppImage, Windows, Android, and Nix builds cover every supported platform for now
