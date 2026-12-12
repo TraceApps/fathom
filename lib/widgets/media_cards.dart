@@ -75,6 +75,7 @@ class HoverPosterArt extends ConsumerStatefulWidget {
 
 class _HoverPosterArtState extends ConsumerState<HoverPosterArt> {
   bool _hover = false;
+  bool _menuFocused = false;
   // Set when a D-pad/keyboard focus lands on the card (TV remotes). Reuses the
   // exact hover visuals (scale, accent ring, revealed overlay) so a focused
   // card on a TV reads the same as a moused-over one on desktop.
@@ -252,11 +253,15 @@ class _HoverPosterArtState extends ConsumerState<HoverPosterArt> {
                       bottom: 8,
                       right: 8,
                       child: AnimatedOpacity(
-                        opacity: _hover ? 1 : 0,
+                        opacity: _hover || _menuFocused ? 1 : 0,
                         duration: const Duration(milliseconds: 150),
                         child: IgnorePointer(
-                          ignoring: !_hover,
-                          child: _CardMenuButton(onTap: _openMenu),
+                          ignoring: !_hover && !_menuFocused,
+                          child: _CardMenuButton(
+                            onTap: _openMenu,
+                            onFocusChange: (f) =>
+                                setState(() => _menuFocused = f),
+                          ),
                         ),
                       ),
                     ),
@@ -399,7 +404,10 @@ class _WatchedBadge extends StatelessWidget {
 /// shared item context menu.
 class _CardMenuButton extends StatelessWidget {
   final void Function(Offset at) onTap;
-  const _CardMenuButton({required this.onTap});
+  /// Reports keyboard focus, so the card shows the button while it's
+  /// focused: it only shows on hover, and Tab reached it invisible.
+  final ValueChanged<bool>? onFocusChange;
+  const _CardMenuButton({required this.onTap, this.onFocusChange});
 
   @override
   Widget build(BuildContext context) {
@@ -408,6 +416,7 @@ class _CardMenuButton extends StatelessWidget {
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
       child: Semantics(button: true, label: AppLocalizations.of(context).commonMore, child: InkWell(
+        onFocusChange: onFocusChange,
         onTap: () {
           final box = context.findRenderObject() as RenderBox?;
           onTap(box == null
@@ -664,7 +673,7 @@ class ExtraCard extends StatelessWidget {
                       aspectRatio: 16 / 9,
                       child: InkWell(
                         onTap: onTap,
-                        canRequestFocus: isTvDevice,
+                        canRequestFocus: !isTvDevice,
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
@@ -737,6 +746,7 @@ class ContinueCard extends ConsumerStatefulWidget {
 
 class _ContinueCardState extends ConsumerState<ContinueCard> {
   bool _hover = false;
+  bool _menuFocused = false;
 
   // Off TV only, exactly like the poster cards: on TV the card's D-pad path is
   // left alone and the menu lives on the detail page.
@@ -799,7 +809,7 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                 onTap: onTap,
                 // Off TV the wrapping TvFocusable is a no-op, so this InkWell stays
             // the (keyboard-)focusable target as it was originally.
-            canRequestFocus: isTvDevice,
+            canRequestFocus: !isTvDevice,
                 borderRadius: BorderRadius.circular(12),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
@@ -808,7 +818,8 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        MediaImage(item: item, landscape: true),
+                        MediaImage(
+                            item: item, landscape: true, preferThumb: true),
                         if (item.progress > 0)
                         Align(
                           alignment: Alignment.bottomCenter,
@@ -836,11 +847,15 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                           top: 2,
                           right: 2,
                           child: AnimatedOpacity(
-                            opacity: _hover ? 1 : 0,
+                            opacity: _hover || _menuFocused ? 1 : 0,
                             duration: const Duration(milliseconds: 120),
                             child: IgnorePointer(
-                              ignoring: !_hover,
-                              child: _CardMenuButton(onTap: _openMenu),
+                              ignoring: !_hover && !_menuFocused,
+                              child: _CardMenuButton(
+                            onTap: _openMenu,
+                            onFocusChange: (f) =>
+                                setState(() => _menuFocused = f),
+                          ),
                             ),
                           ),
                         ),
@@ -915,7 +930,7 @@ class LibraryCard extends StatelessWidget {
             onTap: onTap,
             // Off TV the wrapping TvFocusable is a no-op, so this InkWell stays
             // the (keyboard-)focusable target as it was originally.
-            canRequestFocus: isTvDevice,
+            canRequestFocus: !isTvDevice,
             borderRadius: BorderRadius.circular(12),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),

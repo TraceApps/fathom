@@ -581,8 +581,12 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
       ),
     );
     if (onTap == null) return card;
+    // Approve, Decline and Retry inside stay reachable on their own.
     return TvFocusable(
-        onTap: onTap, borderRadius: BorderRadius.circular(14), child: card);
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        focusChild: true,
+        child: card);
   }
 
   Widget _info(

@@ -961,6 +961,7 @@ class TvFocusable extends StatefulWidget {
     this.autofocus = false,
     this.focusNode,
     this.showRing = true,
+    this.focusChild = false,
     this.onFocusChange,
   });
 
@@ -974,6 +975,12 @@ class TvFocusable extends StatefulWidget {
   /// False when the child draws its own focus indicator from [onFocusChange]
   /// (a shape the rectangular ring doesn't fit, like the movie wheel).
   final bool showRing;
+
+  /// Lets controls inside the card take focus on TV too (a request card's
+  /// Approve and Decline, a history row's remove button). Off by default:
+  /// in the TV's directional navigation an InkWell or ListTile inside is
+  /// focusable whatever it says, which made a hidden second stop in the card.
+  final bool focusChild;
   final ValueChanged<bool>? onFocusChange;
 
   @override
@@ -1035,7 +1042,13 @@ class _TvFocusableState extends State<TvFocusable> {
           ),
           child: Stack(
             children: [
-              widget.child,
+              // This node is the card's one stop: it draws the ring and
+              // handles Select. On TV the app runs in directional navigation
+              // mode, where an InkWell (or a ListTile's) is focusable whatever
+              // its canRequestFocus says, so without this a card had a second,
+              // hidden stop inside it and the first press after moving onto
+              // it (right along a row) only moved focus into the same card.
+              ExcludeFocus(excluding: !widget.focusChild, child: widget.child),
               if (_focused && widget.showRing)
                 Positioned.fill(
                   child: IgnorePointer(
