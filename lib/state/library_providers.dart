@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/base_item.dart';
@@ -8,20 +11,58 @@ import 'providers.dart';
 import 'session_controller.dart';
 import '../api/jellyfin_client.dart';
 
-/// Whether the active server is reachable, re-probed every 30s so the app
-/// notices going offline mid-session (not just at load). Emits true when no
-/// session is active (nothing to be offline from).
-final serverReachableProvider = StreamProvider.autoDispose<bool>((ref) async* {
+/// Whether the active server is reachable. Emits true when no session is
+/// active (nothing to be offline from).
+///
+/// Asked every 30 seconds while it answers, every 5 while it doesn't, and at
+/// once when the app comes back to the screen. It used to be every 30 either
+/// way: with the network back, the banner stayed up to half a minute and
+/// Home kept its "Could not load" rows until pulled. When it's back, the
+/// lists that failed are read again. A single miss while it was answering
+/// is checked a second time before it counts, so a slow wake-up doesn't
+/// flash the banner.
+final serverReachableProvider = StreamProvider.autoDispose<bool>((ref) {
   final session = ref.watch(sessionControllerProvider).asData?.value;
-  if (session == null) {
-    yield true;
-    return;
-  }
+  if (session == null) return Stream.value(true);
   final client = ref.watch(jellyfinClientProvider);
-  while (true) {
-    yield await client.pingServer(session.baseUrl);
-    await Future<void>.delayed(const Duration(seconds: 30));
+  final out = StreamController<bool>();
+  var disposed = false;
+  var busy = false;
+  Timer? next;
+  bool? last;
+
+  Future<void> probe() async {
+    if (disposed || busy) return;
+    busy = true;
+    next?.cancel();
+    var ok = await client.pingServer(session.baseUrl);
+    if (!ok && last != false && !disposed) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!disposed) ok = await client.pingServer(session.baseUrl);
+    }
+    busy = false;
+    if (disposed) return;
+    if (ok && last == false) {
+      ref.invalidate(resumeItemsProvider);
+      ref.invalidate(nextUpItemsProvider);
+      ref.invalidate(latestItemsProvider);
+      ref.invalidate(heroItemsProvider);
+      ref.invalidate(userViewsProvider);
+    }
+    if (ok != last) out.add(ok);
+    last = ok;
+    next = Timer(Duration(seconds: ok ? 30 : 5), probe);
   }
+
+  final life = AppLifecycleListener(onResume: probe);
+  unawaited(probe());
+  ref.onDispose(() {
+    disposed = true;
+    next?.cancel();
+    life.dispose();
+    out.close();
+  });
+  return out.stream;
 });
 
 /// The signed-in user's live policy (admin / delete rights), fetched fresh so
@@ -558,18 +599,65 @@ final favoriteItemsProvider =
   final session = ref.watch(sessionControllerProvider).asData?.value;
   if (session == null) return const [];
   final client = ref.watch(jellyfinClientProvider);
-  final res = await client.getItems(
+  // Everything favorited, in pages, so a long list is never cut short.
+  final items = <BaseItemDto>[];
+  const page = 200;
+  while (true) {
+    final res = await client.getItems(
+      baseUrl: session.baseUrl,
+      userId: session.userId,
+      token: session.accessToken,
+      isFavorite: true,
+      includeItemTypes: favoriteItemTypes,
+      recursive: true,
+      sortBy: 'SortName',
+      startIndex: items.length,
+      limit: page,
+    );
+    items.addAll(res.items);
+    if (res.items.length < page || items.length >= res.totalRecordCount) {
+      break;
+    }
+  }
+  final people = await client.getFavoritePeople(
     baseUrl: session.baseUrl,
     userId: session.userId,
     token: session.accessToken,
-    isFavorite: true,
-    includeItemTypes: 'Movie,Series,MusicAlbum',
-    recursive: true,
-    sortBy: 'SortName',
-    limit: 300,
   );
-  return res.items;
+  final seen = {for (final i in items) i.id};
+  return [
+    ...items,
+    for (final p in people)
+      if (seen.add(p.id)) p,
+  ];
 });
+
+/// What Favorites lists from /Items (people come from /Persons).
+const favoriteItemTypes =
+    'Movie,Series,Episode,BoxSet,Video,MusicVideo,MusicAlbum,MusicArtist,'
+    'Audio,Playlist';
+
+/// The groups Favorites can be narrowed to, each with the item types in it.
+enum FavoriteGroup {
+  movies({'Movie'}),
+  shows({'Series'}),
+  episodes({'Episode'}),
+  collections({'BoxSet'}),
+  videos({'Video', 'MusicVideo'}),
+  music({'MusicAlbum', 'MusicArtist', 'Audio'}),
+  playlists({'Playlist'}),
+  people({'Person'});
+
+  const FavoriteGroup(this.types);
+  final Set<String> types;
+
+  static FavoriteGroup? of(BaseItemDto item) {
+    for (final g in values) {
+      if (g.types.contains(item.type)) return g;
+    }
+    return null;
+  }
+}
 
 /// Children of a collection (BoxSet).
 final collectionItemsProvider = FutureProvider.autoDispose
@@ -743,6 +831,18 @@ final nextUpProvider =
     seriesId: seriesId,
   );
 });
+
+/// What Play starts for [item]: itself, or for a show its Next Up, falling
+/// back to the first episode when there's no Next Up (all watched, or a
+/// recorded series). Null while a show's episodes are still loading, or when
+/// it has none. A show itself can't be played: the server refuses it.
+BaseItemDto? playTargetFor(WidgetRef ref, BaseItemDto item) {
+  if (!item.isSeries) return item;
+  final nextUp = ref.watch(nextUpProvider(item.id)).asData?.value;
+  if (nextUp != null) return nextUp;
+  final episodes = ref.watch(episodesProvider(item.id)).asData?.value;
+  return (episodes == null || episodes.isEmpty) ? null : episodes.first;
+}
 
 /// All episodes of a series, in order.
 final episodesProvider = FutureProvider.autoDispose

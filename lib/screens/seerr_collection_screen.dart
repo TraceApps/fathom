@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/error_text.dart';
 import '../state/seerr_providers.dart';
+import '../widgets/over_art_bar.dart';
+import '../widgets/shimmer.dart';
 import '../widgets/cached_image.dart';
 import '../widgets/error_view.dart';
 import '../widgets/motion.dart';
 import '../widgets/seerr_poster_card.dart';
-import '../widgets/app_spinner.dart';
 
 /// A movie collection (franchise): backdrop + overview, then its titles.
 class SeerrCollectionScreen extends ConsumerWidget {
@@ -19,18 +21,21 @@ class SeerrCollectionScreen extends ConsumerWidget {
     final async = ref.watch(seerrCollectionProvider(collectionId));
     return Scaffold(
       body: async.when(
-        loading: () => const Center(child: AppSpinner()),
+        loading: () => const HeaderGridSkeleton(headerHeight: 240),
         error: (e, _) => SafeArea(
           child: Column(
             children: [
               const Align(alignment: Alignment.centerLeft, child: BackButton()),
-              Expanded(child: ErrorView(message: '$e')),
+              Expanded(child: ErrorView(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(seerrCollectionProvider(collectionId)),
+        )),
             ],
           ),
         ),
         data: (c) => CustomScrollView(
           slivers: [
-            SliverAppBar(
+            OverArtBar(child: SliverAppBar(
               expandedHeight: 260,
               pinned: true,
               flexibleSpace: FlexibleSpaceBar(
@@ -60,7 +65,7 @@ class SeerrCollectionScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-            ),
+            )),
             if (c.overview != null && c.overview!.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(

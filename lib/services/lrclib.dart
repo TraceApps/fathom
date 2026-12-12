@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../models/lyrics.dart';
+import 'user_agent.dart';
 
 /// LrcLib: free, open, no key. Looks up lyrics by track metadata.
 ///
@@ -15,8 +16,7 @@ class LrcLib {
               receiveTimeout: const Duration(seconds: 8),
               // LrcLib asks clients to identify themselves.
               headers: {
-                'User-Agent':
-                    'Fathom (https://github.com/thebigjoe1/fathom)',
+                'User-Agent': fathomUserAgent,
               },
             ));
 

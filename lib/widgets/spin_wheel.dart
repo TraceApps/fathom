@@ -562,6 +562,11 @@ class SpinWheelState extends State<SpinWheel> with TickerProviderStateMixin {
                               .withValues(alpha: 0.75),
                           blurRadius: 22,
                           spreadRadius: 1,
+                          // Outside the ring only. A shadow is a filled
+                          // shape, and this ring has nothing inside it to
+                          // cover one: the glow washed over the whole wheel,
+                          // posters and titles with it.
+                          blurStyle: BlurStyle.outer,
                         ),
                       ],
                     ),
@@ -1018,7 +1023,6 @@ class _WedgePoster extends StatelessWidget {
         angle: mid + math.pi / 2,
         child: MediaImage(
           item: item,
-          placeholderIcon: Icons.movie_rounded,
           maxHeight: requestHeight,
           // Medium (bilinear + mipmaps), not high (bicubic): the posters are
           // drawn at roughly their own size, so the two are hard to tell apart

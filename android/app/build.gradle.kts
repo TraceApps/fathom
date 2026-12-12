@@ -21,7 +21,7 @@ if (hasReleaseSigning) {
 
 android {
     namespace = "app.fathom.fathom"
-    compileSdk = 36
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -88,18 +88,20 @@ flutter {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     // Google Cast SDK for native Chromecast support. mediarouter is the
     // discovery layer we drive directly (rather than the AppCompat-only
     // MediaRouteButton), so we can render the device picker in Flutter.
-    implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
-    implementation("androidx.mediarouter:mediarouter:1.6.0")
+    implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
+    implementation("androidx.mediarouter:mediarouter:1.9.0")
     // Media3 ExoPlayer — the native, hardware-tunneled Android TV video backend
     // (selectable alongside media_kit). Tunneling + MediaCodec keeps 1080p/4K
     // 10-bit HEVC HDR smooth on low-power TV sticks where media_kit's copy-back
     // texture path drops frames.
-    val media3 = "1.4.1"
+    val media3 = "1.11.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    // JVM tests for the native audio code (DialogueBoostTest).
+    testImplementation("junit:junit:4.13.2")
 }

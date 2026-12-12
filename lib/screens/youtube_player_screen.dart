@@ -10,6 +10,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../l10n/generated/app_localizations.dart';
+import '../services/youtube_stream_recovery.dart';
 import '../services/youtube_streams.dart';
 import '../routing/route_observer.dart';
 import '../state/audio_player.dart';
@@ -22,6 +23,7 @@ import '../widgets/player_controls.dart';
 import '../widgets/window_frame.dart';
 import '../services/live_players.dart';
 import '../services/sponsorblock.dart';
+import '../services/system_pip_controls.dart';
 import '../services/tv_mode.dart';
 import '../services/fold.dart';
 import '../models/youtube_caption.dart';
@@ -29,6 +31,8 @@ import '../models/youtube_chapter.dart';
 import '../models/youtube_download.dart';
 import '../state/sleep_timer.dart';
 import '../widgets/sleep_timer_sheet.dart';
+import '../services/boost_dialogue.dart';
+import '../widgets/boost_dialogue_tile.dart';
 import '../widgets/app_snack.dart';
 
 /// Plays a YouTube video (or any direct URL) with the shared Fathom controls.
@@ -164,40 +168,59 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         .edit((x) => x.copyWith(volume: v)),
   );
   StreamSubscription<bool>? _playingSub;
-  StreamSubscription<bool>? _completedSub;
   // OS media session (desktop tray / media keys), same mechanism as the Jellyfin
   // video player. Captured so dispose() can release it without touching ref.
   StreamSubscription<Duration>? _mediaPosSub;
   VideoMediaSessionController? _mediaSession;
   final Object _mediaToken = Object();
   int _mediaLastPosSec = -1;
-  bool _ready = false;
+  // Dropout recovery (see YtStreamRecovery). It outlives this screen when the
+  // video is minimized, so the state a reload needs lives there.
+  late final YtStreamRecovery _rec;
+  bool get _ready => _rec.ready;
+  set _ready(bool v) => _rec.ready = v;
   String? _error;
+  String? _loadFailedMsg;
   double _preMuteVolume = 100;
 
   YtStreams _streams = const YtStreams();
   List<YtQuality> _qualities = const [];
-  String _qualityLabel = 'Auto';
+  String get _qualityLabel => _rec.qualityLabel;
+  set _qualityLabel(String v) => _rec.qualityLabel = v;
   // Stats-overlay open state, shared with the fullscreen route (a new controls
   // instance) so toggling fullscreen keeps it open.
   final ValueNotifier<bool> _statsOpen = ValueNotifier<bool>(false);
   List<YoutubeCaption> _captions = const [];
-  YoutubeCaption? _caption; // null = subtitles off
+  YoutubeCaption? get _caption => _rec.caption; // null = subtitles off
+  set _caption(YoutubeCaption? v) => _rec.caption = v;
 
   List<SponsorSegment> _sponsors = const [];
   StreamSubscription<Duration>? _sponsorSub;
   /// Skipped once each: re-skipping fights the viewer who seeks back in.
   final Set<String> _skipped = {};
   String? _audioUrl; // set in adaptive mode
-  bool _isLive = false; // muxedUrl is a live HLS/DASH manifest
+  bool get _isLive => _rec.live; // muxedUrl is a live HLS/DASH manifest
+  set _isLive(bool v) => _rec.live = v;
   StreamSubscription<int?>? _firstFrameSub;
   // PERF DIAGNOSTIC (temporary): mpv verbose log + throttle probe, to pinpoint
   // the video-startup cost. Flip _perfDiag off to silence it.
   static const bool _perfDiag = false;
   StreamSubscription<PlayerLog>? _mpvLogSub;
+  // Contexts inside media_kit's controls trees (windowed and fullscreen), so
+  // fullscreen can be left when this player goes away.
+  final Set<BuildContext> _controlsContexts = {};
+  DateTime? _handedOverAt; // onEnded/onNext called: the next video may follow
+  // Set when a video hands over while fullscreen, so the next one goes
+  // straight back into fullscreen instead of dropping out at every video.
+  // Timed, so a handover with no next video can't send a later one in.
+  static DateTime? _carryFullscreenAt;
+  // Players on screen, so a replaced one can send its successor fullscreen.
+  static final Set<_YoutubeVideoPlayerState> _alive = {};
   String? _probeUrl;
   int _probeBitrate = 0;
-  bool _fellBack = false;
+  bool get _fellBack => _rec.fellBack;
+  set _fellBack(bool v) => _rec.fellBack = v;
+  set _openQuality(YtQuality v) => _rec.openQuality = v;
   Timer? _fallbackTimer;
   Timer? _progressTimer;
   bool _resumed = false;
@@ -207,6 +230,24 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
   // Armed in deactivate(), cleared in activate(): tells a deferred pause whether
   // the widget really left the tree or was just reparented by its GlobalKey.
   bool _deactivating = false;
+
+  // Android's picture-in-picture window (phone/tablet, not TV): leaving the
+  // app with this player open floats the video, like the Jellyfin player.
+  static const _pipChannel = MethodChannel('app.fathom.player/pip');
+  bool get _canSystemPip => isAndroidPlatform && !isTvDevice;
+  // This player switched system PiP on (and hasn't switched it off).
+  bool _systemPip = false;
+  // In the PiP window now: the controls hide (in the page and the fullscreen
+  // view alike, hence a notifier the controls builder listens to).
+  final ValueNotifier<bool> _inPip = ValueNotifier<bool>(false);
+  // Entering the window opened the fullscreen view (the page around the
+  // player mustn't shrink into it); leaving the window closes it again.
+  bool _pipOpenedFullscreen = false;
+  // The app is in the PiP window now, and whether the fullscreen view was
+  // opened for it. Static, because the next video (autoplay, the queue) can
+  // replace this player while it floats and must carry on as this one would.
+  static bool _appInPip = false;
+  static bool _pipFullscreenCarried = false;
 
   String get _qualityPref {
     // A stalled/failed load can resume after the screen is gone; touching `ref`
@@ -235,6 +276,9 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
   @override
   void initState() {
     super.initState();
+    _alive.add(this);
+    // Opened while the app floats (the next video): no controls in the window.
+    _inPip.value = _canSystemPip && _appInPip;
     // Reopening a minimized video: take back its live player from the dock so
     // playback never restarts. The dock's player/controller are plain fields we
     // can read here, but every state change is deferred to a post-frame
@@ -254,6 +298,11 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
       _player = dockedPlayer;
       _controller = dockedController;
       _reclaimed = true;
+      // The recovery travelled with the player (older docks had none).
+      final docked = pipNotifier.handoffData;
+      _rec = docked is YtStreamRecovery && docked.player == _player
+          ? docked
+          : YtStreamRecovery(player: _player, url: widget.url);
       // Release the dock's ownership after this frame.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         pipNotifier.detachForReclaim();
@@ -263,9 +312,14 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
           ? Player(
               configuration:
                   const PlayerConfiguration(logLevel: MPVLogLevel.v))
-          : Player();
+          // Warnings carry the refused-reconnect message the dropout
+          // recovery listens for (errors alone don't include it).
+          : Player(
+              configuration:
+                  const PlayerConfiguration(logLevel: MPVLogLevel.warn));
       _controller = VideoController(_player);
       _reclaimed = false;
+      _rec = YtStreamRecovery(player: _player, url: widget.url);
       if (_perfDiag) {
         _mpvLogSub = _player.stream.log.listen((e) {
           final t = e.text.trim();
@@ -291,6 +345,8 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     }
     // Volume is shared and remembered across every player.
     _volume.attach();
+    // Boost Dialogue, as in every player: now, and as the setting changes.
+    unawaited(setMpvBoostDialogue(_player, ref.read(boostDialogueProvider)));
     _unregisterSleep = ref
         .read(sleepTimerProvider.notifier)
         .register((fade) => fadeOutAndPause(_player, fade));
@@ -300,18 +356,17 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     if (!_reclaimed) LivePlayers.add(_player);
     _playingSub = _player.stream.playing.listen((playing) {
       _mediaSession?.updatePlayback(playing: playing, token: _mediaToken);
+      SystemPipControls.update(owner: this, playing: playing);
       if (playing) {
         // Playback started, so the adaptive path is fine: cancel the fallback.
         _fallbackTimer?.cancel();
         if (!_ready && mounted) setState(() => _ready = true);
       }
     });
-    _completedSub = _player.stream.completed.listen((done) {
-      if (!done) return;
-      // The sleep timer is set to stop at the end of this video.
-      if (ref.read(sleepTimerProvider.notifier).consumeEndOfItem()) return;
-      widget.onEnded?.call();
-    });
+    _rec
+      ..qualityPref = _qualityPref
+      ..onReloaded = _onReloaded
+      ..onEnded = () => unawaited(_finish());
     if (widget.onProgress != null) {
       _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         // The timer outlives deactivation; don't report from a dead widget.
@@ -330,7 +385,137 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _beginMediaSession();
     });
+    _enableSystemPip();
     _load();
+  }
+
+  /// Leaving the app floats this video in Android's PiP window, with back,
+  /// play/pause and forward buttons. Called when the player opens and when
+  /// it's back on top; idempotent.
+  void _enableSystemPip() {
+    if (!_canSystemPip || _systemPip || _minimized || _error != null) return;
+    _systemPip = true;
+    _pipChannel.setMethodCallHandler((call) async {
+      if (call.method == 'pipModeChanged') {
+        _onPipModeChanged(call.arguments == true);
+      }
+      return null;
+    });
+    _pipChannel.invokeMethod('setActive', true).catchError((_) {});
+    SystemPipControls.claimPip(this);
+    // Labels need the localizations, which aren't readable in initState.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_systemPip) return;
+      final l = AppLocalizations.of(context);
+      SystemPipControls.bind(
+        owner: this,
+        playing: _player.state.playing,
+        onPlay: () => _player.play(),
+        onPause: () => _player.pause(),
+        onSeekBy: _seekBy,
+        backSeconds: widget.seekBackSeconds,
+        forwardSeconds: widget.seekForwardSeconds,
+        playLabel: l.commonPlay,
+        pauseLabel: l.commonPause,
+        backLabel: l.playerSeekBack(widget.seekBackSeconds),
+        forwardLabel: l.playerSeekForward(widget.seekForwardSeconds),
+      );
+    });
+  }
+
+  /// This player no longer floats when the app is left: it's closing, docked
+  /// in the mini player, or covered by another page. Leaves PiP on when the
+  /// next video's player already took it over.
+  void _disableSystemPip() {
+    if (!_systemPip) return;
+    _systemPip = false;
+    SystemPipControls.unbind(this);
+    if (!SystemPipControls.releasePip(this)) return;
+    _pipChannel.invokeMethod('setActive', false).catchError((_) {});
+    _pipChannel.setMethodCallHandler(null);
+  }
+
+  /// The PiP window opened or closed. Only the video belongs in it: the watch
+  /// page around an embedded player would shrink into it too, so the window
+  /// shows the fullscreen view (without controls) and the page comes back
+  /// when it's expanded. Closing the window stops the app, which pauses the
+  /// video (the Video widget does that).
+  void _onPipModeChanged(bool inPip) {
+    _appInPip = inPip;
+    if (!mounted) return;
+    _inPip.value = inPip;
+    // A video that replaced the one the window opened with: the fullscreen
+    // view it was handed was opened for the window too.
+    if (_pipFullscreenCarried) {
+      _pipFullscreenCarried = false;
+      if (!inPip) _pipOpenedFullscreen = true;
+    }
+    // The page's controls and the fullscreen view's each have a context.
+    final live = _controlsContexts.where((c) => c.mounted).toList();
+    final full = live.where(isFullscreen).firstOrNull;
+    if (inPip) {
+      if (full == null && live.isNotEmpty) {
+        _pipOpenedFullscreen = true;
+        unawaited(enterFullscreen(live.first));
+      } else if (full != null) {
+        // Already fullscreen: the window sizes itself, so drop the landscape
+        // lock (it fights the window), and put it back on the way out.
+        unawaited(_exitFullscreenSystemUi());
+      }
+    } else if (_pipOpenedFullscreen) {
+      _pipOpenedFullscreen = false;
+      if (full != null) unawaited(exitFullscreen(full));
+    } else if (full != null) {
+      unawaited(_enterFullscreenSystemUi());
+    }
+  }
+
+  /// Edge to edge for fullscreen. Orientation follows the video: a 9:16 Short
+  /// goes immersive portrait instead of being rotated into a landscape
+  /// letterbox. Normal (wider-than-tall) videos and Android TV keep landscape;
+  /// desktop uses native window fullscreen.
+  Future<void> _enterFullscreenSystemUi() async {
+    final w = _player.state.width ?? 0;
+    final h = _player.state.height ?? 0;
+    final platform = defaultTargetPlatform;
+    final androidOrIos =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    try {
+      if (androidOrIos) {
+        final vertical = !isTvDevice && w > 0 && h > w;
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky,
+            overlays: const []);
+        await SystemChrome.setPreferredOrientations(vertical
+            ? const [DeviceOrientation.portraitUp]
+            : const [
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight,
+              ]);
+      } else {
+        // Desktop: drop the custom window title bar (min/max/close) while
+        // the video is edge-to-edge, matching the Jellyfin player.
+        if (isDesktopWindowFrame) desktopFullscreen.value = true;
+        await const MethodChannel('com.alexmercerind/media_kit_video')
+            .invokeMethod('Utils.EnterNativeFullscreen');
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _exitFullscreenSystemUi() async {
+    final platform = defaultTargetPlatform;
+    final androidOrIos =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    try {
+      if (androidOrIos) {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
+            overlays: SystemUiOverlay.values);
+        await SystemChrome.setPreferredOrientations(const []);
+      } else {
+        if (isDesktopWindowFrame) desktopFullscreen.value = false;
+        await const MethodChannel('com.alexmercerind/media_kit_video')
+            .invokeMethod('Utils.ExitNativeFullscreen');
+      }
+    } catch (_) {}
   }
 
   void _beginMediaSession() {
@@ -349,7 +534,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         onPlay: _player.play,
         onPause: _player.pause,
         onStop: _player.pause,
-        onNext: widget.onNext != null ? () async => widget.onNext!() : null,
+        onNext: widget.onNext != null ? () async => _goNext() : null,
         onSeek: (d) async => _player.seek(d),
       ),
       _mediaToken,
@@ -419,16 +604,16 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
       // _load() runs synchronously from initState up to the first await, so set
       // the field directly here rather than via setState (illegal pre-build).
       _ready = true;
+      // The mini player gave up on a dropped stream (offline at the time):
+      // reopening is a fresh chance, and failing that, the video has ended.
+      unawaited(_rec.resumeIfDropped());
       unawaited(_refreshMetadata());
       return;
     }
     final sw = Stopwatch()..start();
-    // Resolve the failure message now, while the context is definitely valid: a
-    // load can fail after the screen is deactivated, and looking it up then is
-    // unsafe.
-    final loadFailedMsg = AppLocalizations.of(context).playerYoutubeLoadFailed;
     try {
       if (!isYoutubeUrl(widget.url)) {
+        await mpvBoostReady(_player);
         await _player.open(Media(widget.url));
         // A local file (a download): the video itself needs no network, but
         // captions and SponsorBlock are separate resources keyed by video id
@@ -459,6 +644,16 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
           // Start live HLS at the newest segment (lower latency, faster first
           // frame) rather than buffering from the start of the DVR window.
           await mpv.setProperty('demuxer-lavf-o', 'live_start_index=-1');
+        } else {
+          // Fetch in 10 MB ranges instead of one open-ended request. YouTube
+          // paces open-ended downloads to about the video's own bitrate (it
+          // measured below it: 3.6 Mbit/s for a 4.2 Mbit/s 720p stream) but
+          // serves bounded ranges at full speed, so after a seek past the
+          // buffer the video kept stalling on a buffer a few seconds deep.
+          // Measured on a real 720p stream, seek to 6:00: back playing in 1 s
+          // (was 3 s) and 264 s buffered 10 s later (was 6 s). Needs ffmpeg 7.1
+          // or newer (Android's has it); older ones ignore the option.
+          await mpv.setProperty('stream-lavf-o', 'request_size=10485760');
         }
       } catch (_) {}
       // One-shot: log when the first video frame actually lands, so start-up
@@ -487,13 +682,14 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         _qualityLabel = _qualityPref == 'auto' ? 'Auto' : (def?.label ?? 'Auto');
         _probeUrl = def?.url;
         _probeBitrate = def?.bitrate ?? 0;
-        if (def != null) await _playAdaptive(def, sw);
+        if (def != null) await _playAdaptive(def, sw: sw);
         debugPrint('[yt] player opened (adaptive) at ${sw.elapsedMilliseconds}ms');
         _armFallback();
         await _maybeResume();
         return;
       }
       _qualities = s.muxedQualities;
+      await mpvBoostReady(_player);
       await _player.open(Media(s.muxedUrl ?? widget.url));
       debugPrint('[yt] player opened (muxed/live) at ${sw.elapsedMilliseconds}ms');
       // Live has no meaningful resume point; VOD restores the saved position.
@@ -502,7 +698,26 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
       debugPrint('[yt] load failed for ${widget.url}: $e');
       debugPrint('$st');
       if (mounted) {
-        setState(() => _error = loadFailedMsg);
+        // The error box replaces the Video. A fullscreen view (opened by hand
+        // or for the PiP window) would stay on the removed player: black, the
+        // error hidden under it, and a red error screen at its next rebuild
+        // (a rotation, the PiP window expanding). Leave it first.
+        _pipOpenedFullscreen = false;
+        final full = _controlsContexts
+            .where((c) => c.mounted && isFullscreen(c))
+            .toList();
+        for (final c in full) {
+          try {
+            if (c.mounted) await exitFullscreen(c);
+          } catch (_) {}
+        }
+      }
+      if (mounted) {
+        // Nothing to float any more: leaving the app mustn't shrink the
+        // page and its error into a PiP window.
+        _disableSystemPip();
+        setState(() => _error = _loadFailedMsg ??
+            AppLocalizations.of(context).playerYoutubeLoadFailed);
       }
     }
   }
@@ -516,20 +731,15 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
       final s = await resolveYoutubeStreams(widget.url);
       if (!mounted) return;
       _streams = s;
+      _isLive = s.isLive;
       unawaited(_loadCaptions());
       unawaited(_loadSponsors());
-      if (s.isAdaptive) {
-        _audioUrl = s.audioUrl;
-        setState(() {
-          _qualities = s.qualities;
-          // The docked player's exact rendition isn't known; label it Auto
-          // until the viewer picks one.
-          _qualityLabel =
-              defaultQualityFor(s.qualities, _qualityPref)?.label ?? 'Auto';
-        });
-      } else {
-        setState(() => _qualities = s.muxedQualities);
-      }
+      // The quality pick and a fall back to the muxed stream came back with
+      // the player (see YtStreamRecovery), so the menu matches what's open:
+      // a fallen-back video offers muxed choices, never video-only ones.
+      final adaptive = s.isAdaptive && !_fellBack;
+      _audioUrl = adaptive ? s.audioUrl : null;
+      setState(() => _qualities = adaptive ? s.qualities : s.muxedQualities);
     } catch (_) {
       // Menus stay minimal; playback is unaffected.
     }
@@ -574,7 +784,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         showSnack(
           context,
           l.playerSkippedSegment(
-              s.category.label.toLowerCase(), s.length.inSeconds),
+              s.category.label(l), s.length.inSeconds),
           duration: const Duration(seconds: 4),
           actionLabel: l.playerUndo,
           onAction: () => unawaited(_player.seek(s.start)),
@@ -673,22 +883,112 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     }
   }
 
-  Future<void> _playAdaptive(YtQuality q, [Stopwatch? sw]) async {
-    await _player.open(Media(q.url));
+  void _onControlsContext(BuildContext c) {
+    _controlsContexts.add(c);
+    // The previous video handed over while fullscreen: go back in.
+    final carry = _carryFullscreenAt;
+    if (carry != null &&
+        DateTime.now().difference(carry) < const Duration(seconds: 10) &&
+        !isFullscreen(c)) {
+      _carryFullscreenAt = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && c.mounted && !isFullscreen(c)) {
+          unawaited(enterFullscreen(c));
+        }
+      });
+    }
+  }
+
+  /// The video is done: hand over, unless the sleep timer is set to stop
+  /// here.
+  Future<void> _finish() async {
+    if (!mounted) return;
+    // The sleep timer is set to stop at the end of this video.
+    if (ref.read(sleepTimerProvider.notifier).consumeEndOfItem()) return;
+    _handedOverAt = DateTime.now();
+    widget.onEnded?.call();
+  }
+
+  void _goNext() {
+    _handedOverAt = DateTime.now();
+    widget.onNext?.call();
+  }
+
+  /// This player is going away. Left open, media_kit's fullscreen route would
+  /// keep showing it (disposed), a grey screen, with controls running against
+  /// a dead widget. Leave it, after this frame (the route can't be popped
+  /// mid-teardown). When the next video is what replaced it, note that so it
+  /// goes straight back into fullscreen. Nothing happens if nothing replaced
+  /// it (autoplay off, say): the finished video just stays where it is.
+  void _leaveFullscreenOnDispose() {
+    final contexts = _controlsContexts.where((c) => c.mounted).toList();
+    if (contexts.isEmpty) return;
+    final handedOver = _handedOverAt != null &&
+        DateTime.now().difference(_handedOverAt!) < const Duration(seconds: 5);
+    // Handing over in the PiP window: the next video's fullscreen view is
+    // the window's too, so expanding goes back to the page.
+    if (handedOver && _pipOpenedFullscreen) _pipFullscreenCarried = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      for (final c in contexts) {
+        if (!c.mounted || !isFullscreen(c)) continue;
+        try {
+          await exitFullscreen(c);
+        } catch (_) {}
+        if (!handedOver) return;
+        // The successor built its controls this same frame, before this ran,
+        // so tell it directly; the note covers one that isn't built yet.
+        final next = _alive.where((p) => p.mounted && !p._minimized);
+        if (next.isEmpty || !next.first._enterFullscreenNow()) {
+          _carryFullscreenAt = DateTime.now();
+        }
+        return;
+      }
+    });
+  }
+
+  /// Sends this player fullscreen through its controls context. False if it
+  /// has none yet.
+  bool _enterFullscreenNow() {
+    for (final c in _controlsContexts) {
+      if (!c.mounted) continue;
+      if (!isFullscreen(c)) unawaited(enterFullscreen(c));
+      return true;
+    }
+    return false;
+  }
+
+  /// A dropout reload opened fresh streams: refill the quality menu.
+  void _onReloaded(YtStreams s) {
+    if (!mounted) return;
+    _streams = s;
+    final adaptive = s.isAdaptive && !_fellBack;
+    _audioUrl = adaptive ? s.audioUrl : null;
+    setState(() => _qualities = adaptive ? s.qualities : s.muxedQualities);
+  }
+
+  Future<void> _playAdaptive(YtQuality q,
+      {Stopwatch? sw, Duration? start, bool play = true}) async {
+    _openQuality = q;
+    _rec.streamOpened();
+    await mpvBoostReady(_player);
+    await _player.open(Media(q.url, start: start), play: play);
     if (sw != null) debugPrint('[yt] video open() issued at ${sw.elapsedMilliseconds}ms');
     if (_audioUrl != null) {
       await _player.setAudioTrack(AudioTrack.uri(_audioUrl!));
       if (sw != null) debugPrint('[yt] audio-add issued at ${sw.elapsedMilliseconds}ms');
     }
-    // open() resets tracks, so a chosen subtitle has to be reapplied or it
-    // silently vanishes when the viewer changes quality.
+    await _reapplyCaption();
+  }
+
+  /// open() resets tracks, so a chosen subtitle has to be reapplied or it
+  /// silently vanishes when the viewer changes quality (or a reload).
+  Future<void> _reapplyCaption() async {
     final c = _caption;
-    if (c != null) {
-      try {
-        await _player.setSubtitleTrack(
-            SubtitleTrack.uri(c.vttUrl, title: c.label, language: c.code));
-      } catch (_) {}
-    }
+    if (c == null) return;
+    try {
+      await _player.setSubtitleTrack(
+          SubtitleTrack.uri(c.vttUrl, title: c.label, language: c.code));
+    } catch (_) {}
   }
 
   /// If adaptive playback hasn't started shortly, drop to the muxed stream so
@@ -712,6 +1012,8 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
       });
     }
     try {
+      _rec.streamOpened();
+      await mpvBoostReady(_player);
       await _player.open(Media(muxed));
     } catch (_) {}
   }
@@ -723,6 +1025,8 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     // page restructured its layout). It's a reparent, not a removal, so cancel
     // the pending pause that deactivate() armed.
     _deactivating = false;
+    // Back in the tree after a real leave.
+    _enableSystemPip();
   }
 
   @override
@@ -746,6 +1050,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     final player = _player;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_deactivating && mounted) {
+        _disableSystemPip();
         unawaited(() async {
           try {
             await player.pause();
@@ -760,6 +1065,10 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Read here, not in _load: that starts from initState, where looking up
+    // the localizations isn't allowed, and a load can fail after the screen
+    // is deactivated, when it's unsafe.
+    _loadFailedMsg = AppLocalizations.of(context).playerYoutubeLoadFailed;
     final route = ModalRoute.of(context);
     if (route is ModalRoute<void>) routeObserver.subscribe(this, route);
   }
@@ -773,21 +1082,32 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     if (_minimized) return;
     if (navWatcher.lastPushWasImperative) return; // fullscreen, not a real leave
     _player.pause();
+    // Leaving the app from the page on top mustn't float a paused video.
+    _disableSystemPip();
   }
+
+  @override
+  void didPopNext() => _enableSystemPip();
 
   /// Hand the live player to the floating mini player and leave the screen, so
   /// it keeps playing while you browse (this is the background/PiP path).
   void _minimize() {
     if (_minimized) return;
+    _disableSystemPip();
     _minimized = true;
     _playingSub?.cancel();
-    _completedSub?.cancel();
     _sponsorSub?.cancel();
     _fallbackTimer?.cancel();
     _progressTimer?.cancel();
     _reportProgress();
     _volume.dispose();
     final vid = widget.matchId ?? youtubeVideoId(widget.url) ?? '';
+    // The recovery goes with the player: the mini player keeps reloading
+    // dropped streams (no autoplay there), and a reopened page takes it back.
+    _rec
+      ..qualityPref = _qualityPref
+      ..onReloaded = null
+      ..onEnded = null;
     ref.read(pipProvider.notifier).adopt(
           player: _player,
           controller: _controller,
@@ -796,14 +1116,20 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
           route: widget.reopenRoute ?? '/youtube/watch',
           routeExtra:
               widget.reopenExtra ?? (videoId: vid, title: widget.title),
+          handoffData: _rec,
+          onRelease: _rec.dispose,
         );
     if (mounted) Navigator.of(context).maybePop();
   }
 
   @override
   void dispose() {
+    _alive.remove(this);
     routeObserver.unsubscribe(this);
+    _disableSystemPip();
     _statsOpen.dispose();
+    // _inPip is left undisposed: media_kit can run the controls builder
+    // (which listens to it) again after this player is gone.
     // Hand the OS media session back (token-guarded so a newer player wins).
     _mediaSession?.end(_mediaToken);
     _mediaPosSub?.cancel();
@@ -812,6 +1138,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
       super.dispose();
       return;
     }
+    _leaveFullscreenOnDispose();
     _volume.dispose();
     // A player handed to the PiP dock keeps playing, so it stays registered
     // with the sleep timer (the early return above).
@@ -819,13 +1146,13 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     _sponsorSub?.cancel();
     _firstFrameSub?.cancel();
     _mpvLogSub?.cancel();
+    _rec.dispose();
     LivePlayers.remove(_player);
     _fallbackTimer?.cancel();
     _progressTimer?.cancel();
     // Capture the position before teardown, so leaving mid-video keeps the spot.
     _reportProgress();
     _playingSub?.cancel();
-    _completedSub?.cancel();
     // Sequence the teardown: stop() and dispose() both mutate the native mpv
     // player, and firing them concurrently makes mpv invoke a callback into a
     // half-freed player ("Callback invoked after it has been deleted"), which
@@ -889,6 +1216,8 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         if (target != null) await _playAdaptive(target);
       } else {
         final url = q?.url ?? (_streams.muxedUrl ?? widget.url);
+        _rec.streamOpened();
+        await mpvBoostReady(_player);
         await _player.open(Media(url));
       }
       if (pos > Duration.zero) {
@@ -918,6 +1247,26 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     );
   }
 
+  /// YouTube has one audio track, so its Audio menu holds Boost Dialogue.
+  Future<void> _showAudioMenu() async {
+    final encoded = await mpvAudioEncoded(_player);
+    final supported = await mpvBoostSupported();
+    if (!mounted) return;
+    final l = AppLocalizations.of(context);
+    await _sheet<Never>(
+      title: l.playerAudio,
+      options: const [],
+      isSelected: (_) => false,
+      label: (_) => '',
+      onSelect: (_) {},
+      header: BoostDialogueTile(
+          autofocus: true,
+          unavailable: encoded,
+          unsupported: !supported,
+          textColor: Colors.white),
+    );
+  }
+
   Future<void> _showSpeedMenu() async {
     final l = AppLocalizations.of(context);
     await _sheet<double>(
@@ -935,6 +1284,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     required bool Function(T) isSelected,
     required String Function(T) label,
     required void Function(T) onSelect,
+    Widget? header,
   }) async {
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -964,6 +1314,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
                 child: ListView(
                   shrinkWrap: true,
                   children: [
+                    ?header,
                     for (final o in options)
                       ListTile(
                         title: Text(label(o),
@@ -998,6 +1349,8 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    ref.listen(boostDialogueProvider,
+        (_, on) => unawaited(setMpvBoostDialogue(_player, on)));
     if (_error != null) {
       return ColoredBox(
         color: Colors.black,
@@ -1046,16 +1399,29 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     // the YouTube player had none at all, so space, K, arrows, F and M did
     // nothing on a desktop app. Not focusable when embedded: the page around it
     // owns the keyboard, and stealing focus would break scrolling and search.
+    // Read here, not inside the controls builder: media_kit can run that
+    // builder again after this player is gone (the next video took over), and
+    // a ref read from a disposed widget throws.
+    final barStyle =
+        ref.read(preferencesProvider).asData?.value.playerBarStyle ?? 'glass';
     final video = Video(
       controller: _controller,
       controls: (state) => _TabletopFullscreen(
           controller: _controller,
-          controls: (split) => FathomPlayerControls(
+          onContext: _onControlsContext,
+          controls: (split) => ValueListenableBuilder<bool>(
+        valueListenable: _inPip,
+        // The PiP window has its own buttons; ours would only cover the video.
+        // Hidden, not removed: media_kit builds the fullscreen view from the
+        // context of the button that opened it, which lives in here, and
+        // removing it under an open fullscreen view breaks that view's next
+        // rebuild (the PiP resize) with a red error screen.
+        builder: (_, inPip, child) => Offstage(offstage: inPip, child: child),
+        child: FathomPlayerControls(
         player: _player,
         title: _titleText(l),
         isLive: _isLive,
-        barStyle:
-            ref.read(preferencesProvider).asData?.value.playerBarStyle ?? 'glass',
+        barStyle: barStyle,
         loading: !_ready,
         // Hides itself in the page too, not just fullscreen. A play button and
         // two skip buttons parked over the middle of the video are exactly what
@@ -1073,8 +1439,9 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
             (widget.embedded || widget.allowMinimize) ? _minimize : null,
         onToggleTheater: widget.onToggleTheater,
         theaterActive: widget.theaterActive,
-        onNext: widget.onNext,
+        onNext: widget.onNext == null ? null : _goNext,
         onSpeed: _showSpeedMenu,
+        onAudio: _showAudioMenu,
         onSleepTimer: () => showSleepTimerSheet(context,
             endOfItemLabel: AppLocalizations.of(context).sleepTimerEndOfVideo),
         onQuality: _qualities.isNotEmpty ? _showQualityMenu : null,
@@ -1091,56 +1458,16 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
         ],
         markers: [
           for (final s in _sponsors)
-            (position: s.start, label: l.playerSkipSegment(s.category.label)),
+            (position: s.start, label: l.playerSkipSegment(s.category.label(l))),
         ],
-      )),
-      // Fullscreen orientation follows the video: a 9:16 Short goes immersive
-      // portrait instead of being rotated into a landscape letterbox. Normal
-      // (wider-than-tall) videos and Android TV keep landscape; desktop uses
-      // native window fullscreen.
+      ))),
+      // In the PiP window the system owns the window's shape: the fullscreen
+      // view opened for it leaves orientation and the system bars alone.
       onEnterFullscreen: () async {
-        final w = _player.state.width ?? 0;
-        final h = _player.state.height ?? 0;
-        final platform = defaultTargetPlatform;
-        final androidOrIos =
-            platform == TargetPlatform.android || platform == TargetPlatform.iOS;
-        try {
-          if (androidOrIos) {
-            final vertical = !isTvDevice && w > 0 && h > w;
-            await SystemChrome.setEnabledSystemUIMode(
-                SystemUiMode.immersiveSticky,
-                overlays: const []);
-            await SystemChrome.setPreferredOrientations(vertical
-                ? const [DeviceOrientation.portraitUp]
-                : const [
-                    DeviceOrientation.landscapeLeft,
-                    DeviceOrientation.landscapeRight,
-                  ]);
-          } else {
-            // Desktop: drop the custom window title bar (min/max/close) while
-            // the video is edge-to-edge, matching the Jellyfin player.
-            if (isDesktopWindowFrame) desktopFullscreen.value = true;
-            await const MethodChannel('com.alexmercerind/media_kit_video')
-                .invokeMethod('Utils.EnterNativeFullscreen');
-          }
-        } catch (_) {}
+        if (_inPip.value) return;
+        await _enterFullscreenSystemUi();
       },
-      onExitFullscreen: () async {
-        final platform = defaultTargetPlatform;
-        final androidOrIos =
-            platform == TargetPlatform.android || platform == TargetPlatform.iOS;
-        try {
-          if (androidOrIos) {
-            await SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
-                overlays: SystemUiOverlay.values);
-            await SystemChrome.setPreferredOrientations(const []);
-          } else {
-            if (isDesktopWindowFrame) desktopFullscreen.value = false;
-            await const MethodChannel('com.alexmercerind/media_kit_video')
-                .invokeMethod('Utils.ExitNativeFullscreen');
-          }
-        } catch (_) {}
-      },
+      onExitFullscreen: _exitFullscreenSystemUi,
     );
     // On TV, FathomPlayerControls owns the D-pad (arrows walk the control bar).
     // The desktop keyboard shortcuts + autofocus wrapper would intercept the
@@ -1364,13 +1691,22 @@ class _YoutubeDownloadPlayerScreenState
 /// fullscreen works the same way, a second view over the page's. Everywhere
 /// else (not fullscreen, not folded) it's just the controls.
 class _TabletopFullscreen extends StatelessWidget {
-  const _TabletopFullscreen({required this.controller, required this.controls});
+  const _TabletopFullscreen({
+    required this.controller,
+    required this.controls,
+    this.onContext,
+  });
 
   final VideoController controller;
   final Widget Function(bool split) controls;
 
+  /// Hands the player a context inside media_kit's controls tree, the one
+  /// isFullscreen/exitFullscreen need.
+  final void Function(BuildContext context)? onContext;
+
   @override
   Widget build(BuildContext context) {
+    onContext?.call(context);
     final fold = isFullscreen(context) ? tabletopFold(context) : null;
     final split = fold != null;
     final height = MediaQuery.sizeOf(context).height;

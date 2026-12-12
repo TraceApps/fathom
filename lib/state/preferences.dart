@@ -17,6 +17,66 @@ Map<String, int> defaultKeyBindings() => {
       'fullscreen': LogicalKeyboardKey.keyF.keyId,
     };
 
+/// Home's rows that can be moved and turned off, in the order a new install
+/// shows them. The two from Sonarr and Radarr (what's downloading, what's
+/// coming up) are only there while one of the apps is connected.
+const kHomeRows = <String>[
+  'continueWatching',
+  'nextUp',
+  'arrDownloading',
+  'recentlyAdded',
+  'arrComingUp',
+  'myMedia',
+];
+
+/// Rows added after people had already arranged their Home. A saved order
+/// from before then doesn't name them.
+const _laterHomeRows = ['arrDownloading', 'arrComingUp'];
+
+/// The rows in the order Home shows them: the saved order, with every row it
+/// doesn't name put in. One of [_laterHomeRows] goes where it sits by
+/// default, after the nearest row before it there that the saved order has.
+/// Anything older goes to the end, where it has always gone.
+List<String> homeRowsInOrder(List<String> saved) {
+  final out = <String>[];
+  for (final id in saved) {
+    if (kHomeRows.contains(id) && !out.contains(id)) out.add(id);
+  }
+  // Nothing usable saved: the order of a new install, not the later rows
+  // ahead of Home's own.
+  if (out.isEmpty) return [...kHomeRows];
+  for (final id in _laterHomeRows) {
+    if (out.contains(id)) continue;
+    var at = 0;
+    for (var i = kHomeRows.indexOf(id) - 1; i >= 0; i--) {
+      final before = out.indexOf(kHomeRows[i]);
+      if (before >= 0) {
+        at = before + 1;
+        break;
+      }
+    }
+    out.insert(at, id);
+  }
+  for (final id in kHomeRows) {
+    if (!out.contains(id)) out.add(id);
+  }
+  return out;
+}
+
+/// [all] after the rows the Home Layout page lists were moved into the order
+/// [shown]. A row the page doesn't list (Sonarr's and Radarr's, while neither
+/// is connected) stays right after the listed row it followed, so connecting
+/// the apps again finds it where it was left.
+List<String> homeRowsMoved(List<String> all, {required List<String> shown}) {
+  final out = [...shown];
+  for (final (i, id) in all.indexed) {
+    if (out.contains(id)) continue;
+    // Everything before it in [all] is in by now.
+    out.insert(i == 0 ? 0 : out.indexOf(all[i - 1]) + 1, id);
+  }
+  return out;
+}
+
 /// Default order of the Seerr Discover rows, matching the Jellyseerr web home.
 const kDefaultSeerrRows = <String>[
   'recentlyAdded',
@@ -33,6 +93,12 @@ const kDefaultSeerrRows = <String>[
 ];
 
 /// User preferences (appearance + playback), persisted locally.
+/// An interface size as saved: 0 is "automatic", anything else is kept to
+/// what a person can still read and reach. A value from a hand-edited or
+/// damaged file (0.05, 20) would leave the app unusable.
+double _scaleOrAuto(double? saved) =>
+    saved == null || saved <= 0 ? 0 : saved.clamp(0.5, 3.0);
+
 class Prefs {
   // Appearance
   final String themeMode; // 'system' | 'dark' | 'light'
@@ -106,6 +172,10 @@ class Prefs {
   // straight to an AV receiver instead of decoding to PCM — the desktop mpv
   // path. Off by default: on plain stereo speakers, passthrough is silence.
   final bool audioPassthrough;
+  // Boost Dialogue: lifts quiet speech and tames loud scenes in videos
+  // (lib/services/boost_dialogue.dart). Off by default; the player's Audio
+  // menu changes this same setting.
+  final bool boostDialogue;
   // Force the TV / 10-foot D-pad interface even when the device doesn't report
   // itself as a television (HTPC, desktop-on-a-TV). Applied at next launch.
   final bool forceTvMode;
@@ -117,6 +187,9 @@ class Prefs {
   final bool showNextUp;
   final bool showRecentlyAdded;
   final bool showMyMedia;
+  // Sonarr's and Radarr's rows. Only there while one of the apps is connected.
+  final bool showArrDownloading;
+  final bool showArrComingUp;
   final bool showLibraryLatest; // per-library "Latest in X" rows
   final bool showGenreRows; // editorial genre rows on Home
   final List<String> homeRowOrder; // order of the home rows
@@ -174,6 +247,15 @@ class Prefs {
   final bool notifSeerrApproved;
   final bool notifSeerrDeclined;
   final bool notifSeerrAvailable;
+  // Manage: what Sonarr, Radarr and Lidarr did, watched while Fathom runs
+  // (no relay server): downloaded, failed, grabbed (off by default: every
+  // grab of a busy library), new health problems; checked every
+  // arrPollMinutes in the background (0: never), faster while showing.
+  final bool notifArrImported;
+  final bool notifArrFailed;
+  final bool notifArrGrabbed;
+  final bool notifArrHealth;
+  final int arrPollMinutes;
   final bool notifDownloads;
   final bool notifUpdates;
 
@@ -289,6 +371,45 @@ class Prefs {
   final String seerrAuthMode;
   final String seerrCookie; // session cookie when signed in
 
+  // Sonarr, Radarr and Lidarr (the Arr section). Empty URL means not
+  // connected.
+  final String sonarrUrl;
+  final String sonarrApiKey;
+  final String radarrUrl;
+  final String radarrApiKey;
+  final String lidarrUrl;
+  final String lidarrApiKey;
+  // Prowlarr, the indexers behind them. Empty URL means not connected.
+  final String prowlarrUrl;
+  final String prowlarrApiKey;
+  // Bazarr, the subtitles beside them. Empty URL means not connected.
+  final String bazarrUrl;
+  final String bazarrApiKey;
+  // The download clients behind them. Empty URL means not connected; a
+  // blank qBittorrent username means it lets this network in without one.
+  final String qbitUrl;
+  final String qbitUsername;
+  final String qbitPassword;
+  final String sabUrl;
+  final String sabApiKey;
+  // What Add starts with for a new show / movie (ArrAddDefaults as JSON).
+  final Map<String, dynamic> sonarrAddDefaults;
+  final Map<String, dynamic> radarrAddDefaults;
+  final Map<String, dynamic> lidarrAddDefaults;
+  // More servers of Sonarr, Radarr and Lidarr (a 4K Radarr, say). One of
+  // each app is in use at a time, in the fields above; the others wait
+  // here, each as {id, kind, name, url, addDefaults}. Their API keys are in
+  // arrServerKeys by id, which stays out of backups.
+  final List<Map<String, dynamic>> arrServers;
+  final Map<String, String> arrServerKeys;
+  // The server in use for each app, by kind name: {id, name}. None yet:
+  // the one server there has always been, unnamed.
+  final Map<String, dynamic> arrActiveServers;
+
+  /// Manual Import's last folders per app ("sonarr" / "radarr": newest
+  /// first) and its Move or Copy choice ("mode").
+  final Map<String, dynamic> arrImport;
+
   /// Order of the Seerr Discover rows, and which are hidden. Matches the
   /// Jellyseerr web home, and is reorderable + toggleable from the Discover
   /// customize screen.
@@ -335,6 +456,7 @@ class Prefs {
     this.upNextLeadSeconds = 20,
     this.upNextStyle = 'card',
     this.audioPassthrough = false,
+    this.boostDialogue = false,
     this.replayGain = 'off',
     this.replayGainFallback = 0,
     this.forceTvMode = false,
@@ -344,14 +466,11 @@ class Prefs {
     this.showNextUp = true,
     this.showRecentlyAdded = true,
     this.showMyMedia = true,
+    this.showArrDownloading = true,
+    this.showArrComingUp = true,
     this.showLibraryLatest = true,
     this.showGenreRows = true,
-    this.homeRowOrder = const [
-      'continueWatching',
-      'nextUp',
-      'recentlyAdded',
-      'myMedia'
-    ],
+    this.homeRowOrder = kHomeRows,
     this.navOrder = const [],
     this.navHidden = const [],
     this.keyBindings = const {},
@@ -377,6 +496,11 @@ class Prefs {
     this.notifSeerrApproved = true,
     this.notifSeerrDeclined = true,
     this.notifSeerrAvailable = true,
+    this.notifArrImported = true,
+    this.notifArrFailed = true,
+    this.notifArrGrabbed = false,
+    this.notifArrHealth = true,
+    this.arrPollMinutes = 5,
     this.notifDownloads = true,
     this.notifUpdates = true,
     this.seerrPollMinutes = 5,
@@ -425,6 +549,28 @@ class Prefs {
     this.seerrApiKey = '',
     this.seerrAuthMode = 'apikey',
     this.seerrCookie = '',
+    this.sonarrUrl = '',
+    this.sonarrApiKey = '',
+    this.radarrUrl = '',
+    this.radarrApiKey = '',
+    this.lidarrUrl = '',
+    this.lidarrApiKey = '',
+    this.prowlarrUrl = '',
+    this.prowlarrApiKey = '',
+    this.bazarrUrl = '',
+    this.bazarrApiKey = '',
+    this.qbitUrl = '',
+    this.qbitUsername = '',
+    this.qbitPassword = '',
+    this.sabUrl = '',
+    this.sabApiKey = '',
+    this.sonarrAddDefaults = const {},
+    this.radarrAddDefaults = const {},
+    this.lidarrAddDefaults = const {},
+    this.arrServers = const [],
+    this.arrServerKeys = const {},
+    this.arrActiveServers = const {},
+    this.arrImport = const {},
     this.seerrRowOrder = kDefaultSeerrRows,
     this.seerrHiddenRows = const [],
     this.seerrCustomSliders = const [],
@@ -467,6 +613,7 @@ class Prefs {
     int? upNextLeadSeconds,
     String? upNextStyle,
     bool? audioPassthrough,
+    bool? boostDialogue,
     String? replayGain,
     double? replayGainFallback,
     bool? forceTvMode,
@@ -476,6 +623,8 @@ class Prefs {
     bool? showNextUp,
     bool? showRecentlyAdded,
     bool? showMyMedia,
+    bool? showArrDownloading,
+    bool? showArrComingUp,
     bool? showLibraryLatest,
     bool? showGenreRows,
     List<String>? homeRowOrder,
@@ -504,6 +653,11 @@ class Prefs {
     bool? notifSeerrApproved,
     bool? notifSeerrDeclined,
     bool? notifSeerrAvailable,
+    bool? notifArrImported,
+    bool? notifArrFailed,
+    bool? notifArrGrabbed,
+    bool? notifArrHealth,
+    int? arrPollMinutes,
     bool? notifDownloads,
     bool? notifUpdates,
     int? seerrPollMinutes,
@@ -552,6 +706,28 @@ class Prefs {
     String? seerrApiKey,
     String? seerrAuthMode,
     String? seerrCookie,
+    String? sonarrUrl,
+    String? sonarrApiKey,
+    String? radarrUrl,
+    String? radarrApiKey,
+    String? lidarrUrl,
+    String? lidarrApiKey,
+    String? prowlarrUrl,
+    String? prowlarrApiKey,
+    String? bazarrUrl,
+    String? bazarrApiKey,
+    String? qbitUrl,
+    String? qbitUsername,
+    String? qbitPassword,
+    String? sabUrl,
+    String? sabApiKey,
+    Map<String, dynamic>? sonarrAddDefaults,
+    Map<String, dynamic>? radarrAddDefaults,
+    Map<String, dynamic>? lidarrAddDefaults,
+    List<Map<String, dynamic>>? arrServers,
+    Map<String, String>? arrServerKeys,
+    Map<String, dynamic>? arrActiveServers,
+    Map<String, dynamic>? arrImport,
     List<String>? seerrRowOrder,
     List<String>? seerrHiddenRows,
     List<Map<String, dynamic>>? seerrCustomSliders,
@@ -594,6 +770,7 @@ class Prefs {
         upNextLeadSeconds: upNextLeadSeconds ?? this.upNextLeadSeconds,
         upNextStyle: upNextStyle ?? this.upNextStyle,
         audioPassthrough: audioPassthrough ?? this.audioPassthrough,
+        boostDialogue: boostDialogue ?? this.boostDialogue,
         replayGain: replayGain ?? this.replayGain,
         replayGainFallback: replayGainFallback ?? this.replayGainFallback,
         forceTvMode: forceTvMode ?? this.forceTvMode,
@@ -604,6 +781,8 @@ class Prefs {
         showNextUp: showNextUp ?? this.showNextUp,
         showRecentlyAdded: showRecentlyAdded ?? this.showRecentlyAdded,
         showMyMedia: showMyMedia ?? this.showMyMedia,
+        showArrDownloading: showArrDownloading ?? this.showArrDownloading,
+        showArrComingUp: showArrComingUp ?? this.showArrComingUp,
         showLibraryLatest: showLibraryLatest ?? this.showLibraryLatest,
         showGenreRows: showGenreRows ?? this.showGenreRows,
         homeRowOrder: homeRowOrder ?? this.homeRowOrder,
@@ -633,6 +812,11 @@ class Prefs {
         notifSeerrApproved: notifSeerrApproved ?? this.notifSeerrApproved,
         notifSeerrDeclined: notifSeerrDeclined ?? this.notifSeerrDeclined,
         notifSeerrAvailable: notifSeerrAvailable ?? this.notifSeerrAvailable,
+        notifArrImported: notifArrImported ?? this.notifArrImported,
+        notifArrFailed: notifArrFailed ?? this.notifArrFailed,
+        notifArrGrabbed: notifArrGrabbed ?? this.notifArrGrabbed,
+        notifArrHealth: notifArrHealth ?? this.notifArrHealth,
+        arrPollMinutes: arrPollMinutes ?? this.arrPollMinutes,
         notifDownloads: notifDownloads ?? this.notifDownloads,
         notifUpdates: notifUpdates ?? this.notifUpdates,
         seerrPollMinutes: seerrPollMinutes ?? this.seerrPollMinutes,
@@ -693,6 +877,28 @@ class Prefs {
         seerrApiKey: seerrApiKey ?? this.seerrApiKey,
         seerrAuthMode: seerrAuthMode ?? this.seerrAuthMode,
         seerrCookie: seerrCookie ?? this.seerrCookie,
+        sonarrUrl: sonarrUrl ?? this.sonarrUrl,
+        sonarrApiKey: sonarrApiKey ?? this.sonarrApiKey,
+        radarrUrl: radarrUrl ?? this.radarrUrl,
+        radarrApiKey: radarrApiKey ?? this.radarrApiKey,
+        lidarrUrl: lidarrUrl ?? this.lidarrUrl,
+        lidarrApiKey: lidarrApiKey ?? this.lidarrApiKey,
+        prowlarrUrl: prowlarrUrl ?? this.prowlarrUrl,
+        prowlarrApiKey: prowlarrApiKey ?? this.prowlarrApiKey,
+        bazarrUrl: bazarrUrl ?? this.bazarrUrl,
+        bazarrApiKey: bazarrApiKey ?? this.bazarrApiKey,
+        qbitUrl: qbitUrl ?? this.qbitUrl,
+        qbitUsername: qbitUsername ?? this.qbitUsername,
+        qbitPassword: qbitPassword ?? this.qbitPassword,
+        sabUrl: sabUrl ?? this.sabUrl,
+        sabApiKey: sabApiKey ?? this.sabApiKey,
+        sonarrAddDefaults: sonarrAddDefaults ?? this.sonarrAddDefaults,
+        radarrAddDefaults: radarrAddDefaults ?? this.radarrAddDefaults,
+        lidarrAddDefaults: lidarrAddDefaults ?? this.lidarrAddDefaults,
+        arrServers: arrServers ?? this.arrServers,
+        arrServerKeys: arrServerKeys ?? this.arrServerKeys,
+        arrActiveServers: arrActiveServers ?? this.arrActiveServers,
+        arrImport: arrImport ?? this.arrImport,
         seerrRowOrder: seerrRowOrder ?? this.seerrRowOrder,
         seerrHiddenRows: seerrHiddenRows ?? this.seerrHiddenRows,
         seerrCustomSliders: seerrCustomSliders ?? this.seerrCustomSliders,
@@ -735,6 +941,7 @@ class Prefs {
         'upNextLeadSeconds': upNextLeadSeconds,
         'upNextStyle': upNextStyle,
         'audioPassthrough': audioPassthrough,
+        'boostDialogue': boostDialogue,
         'replayGain': replayGain,
         'replayGainFallback': replayGainFallback,
         'forceTvMode': forceTvMode,
@@ -744,6 +951,8 @@ class Prefs {
         'showNextUp': showNextUp,
         'showRecentlyAdded': showRecentlyAdded,
         'showMyMedia': showMyMedia,
+        'showArrDownloading': showArrDownloading,
+        'showArrComingUp': showArrComingUp,
         'showLibraryLatest': showLibraryLatest,
         'showGenreRows': showGenreRows,
         'homeRowOrder': homeRowOrder,
@@ -772,6 +981,11 @@ class Prefs {
         'notifSeerrApproved': notifSeerrApproved,
         'notifSeerrDeclined': notifSeerrDeclined,
         'notifSeerrAvailable': notifSeerrAvailable,
+        'notifArrImported': notifArrImported,
+        'notifArrFailed': notifArrFailed,
+        'notifArrGrabbed': notifArrGrabbed,
+        'notifArrHealth': notifArrHealth,
+        'arrPollMinutes': arrPollMinutes,
         'notifDownloads': notifDownloads,
         'notifUpdates': notifUpdates,
         'seerrPollMinutes': seerrPollMinutes,
@@ -820,6 +1034,28 @@ class Prefs {
         'seerrApiKey': seerrApiKey,
         'seerrAuthMode': seerrAuthMode,
         'seerrCookie': seerrCookie,
+        'sonarrUrl': sonarrUrl,
+        'sonarrApiKey': sonarrApiKey,
+        'radarrUrl': radarrUrl,
+        'radarrApiKey': radarrApiKey,
+        'lidarrUrl': lidarrUrl,
+        'lidarrApiKey': lidarrApiKey,
+        'prowlarrUrl': prowlarrUrl,
+        'prowlarrApiKey': prowlarrApiKey,
+        'bazarrUrl': bazarrUrl,
+        'bazarrApiKey': bazarrApiKey,
+        'qbitUrl': qbitUrl,
+        'qbitUsername': qbitUsername,
+        'qbitPassword': qbitPassword,
+        'sabUrl': sabUrl,
+        'sabApiKey': sabApiKey,
+        'sonarrAddDefaults': sonarrAddDefaults,
+        'radarrAddDefaults': radarrAddDefaults,
+        'lidarrAddDefaults': lidarrAddDefaults,
+        'arrServers': arrServers,
+        'arrServerKeys': arrServerKeys,
+        'arrActiveServers': arrActiveServers,
+        'arrImport': arrImport,
         'seerrRowOrder': seerrRowOrder,
         'seerrHiddenRows': seerrHiddenRows,
         'seerrCustomSliders': seerrCustomSliders,
@@ -841,7 +1077,8 @@ class Prefs {
         replayGainFallback:
             (j['replayGainFallback'] as num?)?.toDouble() ?? 0,
         subtitleLanguage: j['subtitleLanguage'] as String? ?? '',
-        subtitleScale: (j['subtitleScale'] as num?)?.toDouble() ?? 1.0,
+        subtitleScale:
+            ((j['subtitleScale'] as num?)?.toDouble() ?? 1.0).clamp(0.5, 3.0),
         subtitleTextColor:
             (j['subtitleTextColor'] as num?)?.toInt() ?? 0xFFFFFFFF,
         subtitleBackgroundOpacity:
@@ -849,7 +1086,8 @@ class Prefs {
         subtitlePosition: (j['subtitlePosition'] as num?)?.toInt() ?? 100,
         autoplayNext: j['autoplayNext'] as bool? ?? true,
         maxBitrateMbps: (j['maxBitrateMbps'] as num?)?.toInt() ?? 0,
-        playbackSpeed: (j['playbackSpeed'] as num?)?.toDouble() ?? 1.0,
+        playbackSpeed:
+            ((j['playbackSpeed'] as num?)?.toDouble() ?? 1.0).clamp(0.25, 4.0),
         // Clamped on read: a corrupt or hand-edited value shouldn't make the
         // app permanently silent or blow the speakers.
         volume: ((j['volume'] as num?)?.toDouble() ?? 100).clamp(0.0, 100.0),
@@ -868,6 +1106,7 @@ class Prefs {
         upNextLeadSeconds: (j['upNextLeadSeconds'] as num?)?.toInt() ?? 20,
         upNextStyle: j['upNextStyle'] as String? ?? 'card',
         audioPassthrough: j['audioPassthrough'] as bool? ?? false,
+        boostDialogue: j['boostDialogue'] as bool? ?? false,
         forceTvMode: j['forceTvMode'] as bool? ?? false,
         startupScreen: j['startupScreen'] as String? ?? 'home',
         homeBanner: j['homeBanner'] as String? ?? 'carousel',
@@ -875,12 +1114,14 @@ class Prefs {
         showNextUp: j['showNextUp'] as bool? ?? true,
         showRecentlyAdded: j['showRecentlyAdded'] as bool? ?? true,
         showMyMedia: j['showMyMedia'] as bool? ?? true,
+        showArrDownloading: j['showArrDownloading'] as bool? ?? true,
+        showArrComingUp: j['showArrComingUp'] as bool? ?? true,
         showLibraryLatest: j['showLibraryLatest'] as bool? ?? true,
         showGenreRows: j['showGenreRows'] as bool? ?? true,
-        homeRowOrder: (j['homeRowOrder'] as List?)?.cast<String>() ??
+        homeRowOrder: (j['homeRowOrder'] as List?)?.whereType<String>().toList() ??
             const ['continueWatching', 'recentlyAdded', 'myMedia'],
-        navOrder: (j['navOrder'] as List?)?.cast<String>() ?? const [],
-        navHidden: (j['navHidden'] as List?)?.cast<String>() ?? const [],
+        navOrder: (j['navOrder'] as List?)?.whereType<String>().toList() ?? const [],
+        navHidden: (j['navHidden'] as List?)?.whereType<String>().toList() ?? const [],
         keyBindings: (j['keyBindings'] as Map?)
                 ?.map((k, v) => MapEntry('$k', (v as num).toInt())) ??
             const {},
@@ -891,7 +1132,7 @@ class Prefs {
         playerBarStyle: j['playerBarStyle'] as String? ?? 'glass',
         libraryViewMode: j['libraryViewMode'] as String? ?? 'grid',
         cardRating: j['cardRating'] as String? ?? 'off',
-        interfaceScale: (j['interfaceScale'] as num?)?.toDouble() ?? 0,
+        interfaceScale: _scaleOrAuto((j['interfaceScale'] as num?)?.toDouble()),
         miniPlayerX: (j['miniPlayerX'] as num?)?.toDouble() ?? 1.0,
         miniPlayerY: (j['miniPlayerY'] as num?)?.toDouble() ?? 1.0,
         miniPlayerSize: j['miniPlayerSize'] as String? ?? 'medium',
@@ -902,17 +1143,24 @@ class Prefs {
         movieWheelMode: j['movieWheelMode'] as String? ?? 'last',
         movieWheelSound: j['movieWheelSound'] as bool? ?? true,
         movieWheelDeselected:
-            (j['movieWheelDeselected'] as List?)?.cast<String>() ?? const [],
+            (j['movieWheelDeselected'] as List?)?.whereType<String>().toList() ?? const [],
         movieWheelExtras:
-            (j['movieWheelExtras'] as List?)?.cast<String>() ?? const [],
+            (j['movieWheelExtras'] as List?)?.whereType<String>().toList() ?? const [],
         radioEnabled: j['radioEnabled'] as bool? ?? false,
         notifNewRequest: j['notifNewRequest'] as bool? ?? true,
         notifSeerrApproved: j['notifSeerrApproved'] as bool? ?? true,
         notifSeerrDeclined: j['notifSeerrDeclined'] as bool? ?? true,
         notifSeerrAvailable: j['notifSeerrAvailable'] as bool? ?? true,
+        notifArrImported: j['notifArrImported'] as bool? ?? true,
+        notifArrFailed: j['notifArrFailed'] as bool? ?? true,
+        notifArrGrabbed: j['notifArrGrabbed'] as bool? ?? false,
+        notifArrHealth: j['notifArrHealth'] as bool? ?? true,
+        arrPollMinutes:
+            ((j['arrPollMinutes'] as num?)?.toInt() ?? 5).clamp(0, 1440),
         notifDownloads: j['notifDownloads'] as bool? ?? true,
         notifUpdates: j['notifUpdates'] as bool? ?? true,
-        seerrPollMinutes: (j['seerrPollMinutes'] as num?)?.toInt() ?? 5,
+        seerrPollMinutes:
+            ((j['seerrPollMinutes'] as num?)?.toInt() ?? 5).clamp(0, 1440),
         youtubeEnabled: j['youtubeEnabled'] as bool? ?? false,
         youtubeAutoplay: j['youtubeAutoplay'] as bool? ?? true,
         youtubeReturnDislikes:
@@ -946,7 +1194,8 @@ class Prefs {
         youtubeDownloadRetries:
             (j['youtubeDownloadRetries'] as num?)?.toInt() ?? 3,
         youtubeMaxConcurrentDownloads:
-            (j['youtubeMaxConcurrentDownloads'] as num?)?.toInt() ?? 2,
+            ((j['youtubeMaxConcurrentDownloads'] as num?)?.toInt() ?? 2)
+                .clamp(1, 16),
         youtubeSponsorBlock: j['youtubeSponsorBlock'] as bool? ?? false,
         youtubeSponsorBlockCategories: [
           ...(j['youtubeSponsorBlockCategories'] as List? ??
@@ -967,15 +1216,54 @@ class Prefs {
         showMyAnimeList: j['showMyAnimeList'] as bool? ?? false,
         mdbListApiKey: j['mdbListApiKey'] as String? ?? '',
         recentSearches:
-            (j['recentSearches'] as List?)?.cast<String>() ?? const [],
+            (j['recentSearches'] as List?)?.whereType<String>().toList() ?? const [],
         seerrUrl: j['seerrUrl'] as String? ?? '',
         seerrApiKey: j['seerrApiKey'] as String? ?? '',
         seerrAuthMode: j['seerrAuthMode'] as String? ?? 'apikey',
         seerrCookie: j['seerrCookie'] as String? ?? '',
-        seerrRowOrder: (j['seerrRowOrder'] as List?)?.cast<String>() ??
+        sonarrUrl: j['sonarrUrl'] as String? ?? '',
+        sonarrApiKey: j['sonarrApiKey'] as String? ?? '',
+        radarrUrl: j['radarrUrl'] as String? ?? '',
+        radarrApiKey: j['radarrApiKey'] as String? ?? '',
+        lidarrUrl: j['lidarrUrl'] as String? ?? '',
+        lidarrApiKey: j['lidarrApiKey'] as String? ?? '',
+        prowlarrUrl: j['prowlarrUrl'] as String? ?? '',
+        prowlarrApiKey: j['prowlarrApiKey'] as String? ?? '',
+        bazarrUrl: j['bazarrUrl'] as String? ?? '',
+        bazarrApiKey: j['bazarrApiKey'] as String? ?? '',
+        qbitUrl: j['qbitUrl'] as String? ?? '',
+        qbitUsername: j['qbitUsername'] as String? ?? '',
+        qbitPassword: j['qbitPassword'] as String? ?? '',
+        sabUrl: j['sabUrl'] as String? ?? '',
+        sabApiKey: j['sabApiKey'] as String? ?? '',
+        sonarrAddDefaults: j['sonarrAddDefaults'] is Map
+            ? Map<String, dynamic>.from(j['sonarrAddDefaults'] as Map)
+            : const {},
+        arrImport: j['arrImport'] is Map
+            ? Map<String, dynamic>.from(j['arrImport'] as Map)
+            : const {},
+        radarrAddDefaults: j['radarrAddDefaults'] is Map
+            ? Map<String, dynamic>.from(j['radarrAddDefaults'] as Map)
+            : const {},
+        lidarrAddDefaults: j['lidarrAddDefaults'] is Map
+            ? Map<String, dynamic>.from(j['lidarrAddDefaults'] as Map)
+            : const {},
+        arrServers: [
+          for (final s in (j['arrServers'] as List?) ?? const [])
+            if (s is Map) Map<String, dynamic>.from(s),
+        ],
+        arrServerKeys: {
+          if (j['arrServerKeys'] is Map)
+            for (final e in (j['arrServerKeys'] as Map).entries)
+              if (e.value is String) '${e.key}': e.value as String,
+        },
+        arrActiveServers: j['arrActiveServers'] is Map
+            ? Map<String, dynamic>.from(j['arrActiveServers'] as Map)
+            : const {},
+        seerrRowOrder: (j['seerrRowOrder'] as List?)?.whereType<String>().toList() ??
             kDefaultSeerrRows,
         seerrHiddenRows:
-            (j['seerrHiddenRows'] as List?)?.cast<String>() ?? const [],
+            (j['seerrHiddenRows'] as List?)?.whereType<String>().toList() ?? const [],
         seerrCustomSliders: [
           for (final e in (j['seerrCustomSliders'] as List?) ?? const [])
             if (e is Map) Map<String, dynamic>.from(e),
@@ -991,27 +1279,91 @@ class Prefs {
       );
 }
 
+/// The settings as saved, read as far as they can be read. One value of the
+/// wrong kind (a file edited by hand, an older or newer build's idea of a
+/// setting) costs that one setting its default, not all of them.
+///
+/// Returns the settings and whether anything had to be left out.
+(Prefs, bool) prefsFromSaved(Map<String, dynamic> saved) {
+  try {
+    return (Prefs.fromJson(saved), false);
+  } catch (_) {
+    // Something in there can't be read: take the settings one at a time and
+    // keep each that reads.
+    final good = <String, dynamic>{};
+    for (final e in saved.entries) {
+      try {
+        Prefs.fromJson({e.key: e.value});
+        good[e.key] = e.value;
+      } catch (_) {
+        // This one: left at its default.
+      }
+    }
+    try {
+      return (Prefs.fromJson(good), true);
+    } catch (_) {
+      return (const Prefs(), true);
+    }
+  }
+}
+
 class PreferencesController extends AsyncNotifier<Prefs> {
   static const _key = 'fathom_prefs';
 
+  /// Where settings that couldn't be read (all, or in part) are kept as they
+  /// were, before anything is saved over them: the next save writes what was
+  /// understood, and what wasn't would be gone for good.
+  static const badKey = 'fathom_prefs_bad';
+
   @override
   Future<Prefs> build() async {
-    final raw = await ref.read(secureStorageProvider).read(key: _key);
+    final storage = ref.read(secureStorageProvider);
+    final raw = await storage.read(key: _key);
     if (raw == null) return const Prefs();
+    Object? decoded;
     try {
-      return Prefs.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      decoded = jsonDecode(raw);
     } catch (_) {
+      decoded = null;
+    }
+    if (decoded is! Map) {
+      await _keepBad(raw);
       return const Prefs();
+    }
+    final (prefs, partly) = prefsFromSaved(Map<String, dynamic>.from(decoded));
+    if (partly) await _keepBad(raw);
+    return prefs;
+  }
+
+  Future<void> _keepBad(String raw) async {
+    try {
+      await ref.read(secureStorageProvider).write(key: badKey, value: raw);
+    } catch (_) {
+      // Nowhere to keep it: the settings still open.
     }
   }
 
-  Future<void> edit(Prefs Function(Prefs) change) async {
-    final current = state.asData?.value ?? const Prefs();
-    final next = change(current);
-    await ref
-        .read(secureStorageProvider)
-        .write(key: _key, value: jsonEncode(next.toJson()));
-    state = AsyncData(next);
+  /// The edits still being saved, in the order they were asked for.
+  Future<void> _saving = Future<void>.value();
+
+  /// Changes the settings and saves them. One at a time, each from what the
+  /// one before it left: two changes made together both hold (the second
+  /// used to start from the settings as they were before the first, and save
+  /// that over it). And from the settings as saved, never from nothing: a
+  /// change made before they finished loading used to save defaults plus
+  /// that one change over everything.
+  Future<void> edit(Prefs Function(Prefs) change) {
+    final done = _saving.then((_) async {
+      final current = state.asData?.value ?? await future;
+      final next = change(current);
+      await ref
+          .read(secureStorageProvider)
+          .write(key: _key, value: jsonEncode(next.toJson()));
+      state = AsyncData(next);
+    });
+    // A save that failed doesn't hold up the ones after it.
+    _saving = done.then((_) {}, onError: (_) {});
+    return done;
   }
 }
 

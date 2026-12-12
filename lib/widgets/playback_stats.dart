@@ -88,7 +88,7 @@ class _PlaybackStatsOverlayState extends State<PlaybackStatsOverlay> {
 
   // --- Derived, display-ready values (all tolerant of missing properties). ---
 
-  static const _dash = '—';
+  static const _dash = '-';
 
   String get _resolution {
     final w = _v['width'], h = _v['height'];
@@ -175,7 +175,7 @@ class _PlaybackStatsOverlayState extends State<PlaybackStatsOverlay> {
                           fontWeight: FontWeight.w700)),
                 ),
                 if (widget.onClose != null)
-                  InkResponse(
+                  Semantics(button: true, label: l.commonClose, child: InkResponse(
                     onTap: widget.onClose,
                     radius: 18,
                     child: const Padding(
@@ -183,7 +183,7 @@ class _PlaybackStatsOverlayState extends State<PlaybackStatsOverlay> {
                       child: Icon(Icons.close_rounded,
                           size: 16, color: Colors.white70),
                     ),
-                  ),
+                  )),
               ],
             ),
           ),

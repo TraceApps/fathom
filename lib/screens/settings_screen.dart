@@ -7,14 +7,22 @@ import 'package:go_router/go_router.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../models/session.dart';
 import '../services/tv_mode.dart';
+import '../state/seerr_providers.dart';
+import '../state/youtube_providers.dart';
+import '../state/arr_providers.dart';
 import '../state/app_info.dart';
 import '../state/preferences.dart';
 import '../state/session_controller.dart';
+import '../widgets/ui_common.dart';
+import '../widgets/page_width.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/search_field.dart';
+import '../widgets/sign_out.dart';
 import '../widgets/tv_keyboard.dart';
 import '../widgets/user_avatar.dart';
+import 'arr_settings_screen.dart' show connCountProvider;
 import 'settings_search.dart';
+import 'support_screen.dart';
 
 /// The form factor this build is running on, for the About row's pill. Not
 /// localized — these are platform proper nouns (Android TV, Windows, …). TV is a
@@ -54,8 +62,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _query = '';
       _searchCtrl.clear();
     });
+    // The search box lets go: it would otherwise take focus back, and bring
+    // the keyboard up, when a dialog opened from here closes.
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (r.extra == SettingResult.serverAddresses) {
+      final session = ref.read(sessionControllerProvider).asData?.value;
+      if (session != null) _editServerAddresses(context, session);
+      return;
+    }
+    if (r.extra == SettingResult.licenses) return _showLicenses();
+    if (r.extra == SettingResult.signOut) {
+      confirmSignOut(context, ref);
+      return;
+    }
+    // A switch on this very page (Radio, Watch Together, the Wheel): the
+    // search is cleared and the page is already here. Opening Settings
+    // again on top of itself was what this used to do.
+    if (r.route == '/settings' && r.extra == null) return;
     context.push(r.route, extra: r.extra);
   }
+
+  void _showLicenses() => showLicensePage(
+    context: context,
+    applicationName: AppLocalizations.of(context).appName,
+    applicationVersion: ref.read(appVersionProvider).asData?.value,
+    applicationIcon: const Padding(
+      padding: EdgeInsets.all(12),
+      child: SizedBox(width: 48, height: 48, child: FathomLogo(size: 48)),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -68,21 +103,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       appBar: AppBar(title: Text(l.settingsTitle)),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: SearchField(
-              controller: _searchCtrl,
-              hint: l.settingsSearchHint,
-              onChanged: (v) => setState(() => _query = v),
+          PageHeader(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: SearchField(
+                controller: _searchCtrl,
+                hint: l.settingsSearchHint,
+                onChanged: (v) => setState(() => _query = v),
+              ),
             ),
           ),
           Expanded(
             child: searching
                 ? _results(context)
-                : ListView(
-                    padding: const EdgeInsets.only(bottom: 8),
+                : PageWidth(builder: (_, inset) => ListView(
+                    padding: pageInsets(inset, const EdgeInsets.only(bottom: 8)),
                     children: _hub(context, session, theme),
-                  ),
+                  )),
           ),
         ],
       ),
@@ -90,7 +127,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _results(BuildContext context) {
-    final results = searchSettings(userSettingsIndex(AppLocalizations.of(context)), _query);
+    final results = searchSettings(
+      userSettingsIndex(
+        AppLocalizations.of(context),
+        manage: ref.watch(arrLibraryKindsProvider).isNotEmpty,
+        youtube: ref.watch(youtubeEnabledProvider),
+        seerr: ref.watch(seerrConfiguredProvider),
+      ),
+      _query,
+    );
     if (results.isEmpty) {
       return Center(
         child: Padding(
@@ -101,8 +146,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       );
     }
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 8),
+    return PageWidth(builder: (_, inset) => ListView.builder(
+      padding: pageInsets(inset, const EdgeInsets.only(bottom: 8)),
       itemCount: results.length,
       itemBuilder: (context, i) {
         final r = results[i];
@@ -114,7 +159,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           onTap: () => _open(r),
         );
       },
-    );
+    ));
   }
 
   List<Widget> _hub(
@@ -178,11 +223,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       const Divider(height: 24),
       _sectionLabel(context, l.settingsSectionIntegrations),
       ListTile(
-        leading: _leading(context, Icons.travel_explore_rounded),
-        title: Text(l.settingsSeerr),
-        subtitle: Text(l.settingsSeerrSubtitle),
+        leading: _leading(context, Icons.hub_rounded),
+        title: Text(l.settingsArr),
+        subtitle: Text(switch (ref.watch(connCountProvider)) {
+          0 => l.settingsArrSubtitle,
+          final n => l.arrConnectedCount(n),
+        }),
         trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () => context.push('/seerr-settings'),
+        onTap: () => context.push('/arr-settings'),
       ),
       ListTile(
         leading: _leading(context, Icons.smart_display_rounded),
@@ -225,7 +273,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _sectionLabel(context, l.settingsSectionAccount),
       ListTile(
         leading: const UserAvatar(radius: 22),
-        title: Text(session?.userName ?? '—'),
+        title: Text(session?.userName ?? '-'),
         subtitle: Text(l.settingsProfileSubtitle),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: () => context.push('/profile'),
@@ -267,7 +315,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         leading: const SizedBox(
             width: 38, height: 38, child: FathomLogo(size: 38)),
         title: Text(l.appName),
-        subtitle: Text(l.settingsVersion(version)),
+        // Who makes it, as a byline under the name, as Periscope's About has it.
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              link: true,
+              child: InkWell(
+                onTap: SupportScreen.openTraceApps,
+                borderRadius: BorderRadius.circular(4),
+                child: Text(l.settingsFromTraceApps),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(l.settingsVersion(version)),
+          ],
+        ),
         // A pill naming the platform this build runs on (Fladder-style), so a
         // tester can tell at a glance which form factor they're on — Android TV
         // and plain Android share one APK but read differently here.
@@ -299,22 +362,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         title: Text(l.settingsLicenses),
         subtitle: Text(l.settingsLicensesSubtitle),
         trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () => showLicensePage(
-          context: context,
-          applicationName: l.appName,
-          applicationVersion: version,
-          applicationIcon: const Padding(
-            padding: EdgeInsets.all(12),
-            child: SizedBox(width: 48, height: 48, child: FathomLogo(size: 48)),
-          ),
-        ),
+        onTap: _showLicenses,
       ),
       const SizedBox(height: 24),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: OutlinedButton.icon(
-          onPressed: () =>
-              ref.read(sessionControllerProvider.notifier).signOut(),
+          onPressed: () => confirmSignOut(context, ref),
           icon: Icon(Icons.logout_rounded, color: theme.colorScheme.error),
           label: Text(l.settingsSignOut,
               style: TextStyle(color: theme.colorScheme.error)),
@@ -342,7 +396,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         label = l.serverAddressRemote;
       }
     }
-    final url = s?.baseUrl ?? '—';
+    final url = s?.baseUrl ?? '-';
     return ListTile(
       leading: _leading(context, Icons.dns_rounded),
       title: Text(s?.serverName ?? l.settingsServer),
@@ -442,8 +496,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             external: external.isEmpty ? session.baseUrl : external,
           );
     }
-    internalCtrl.dispose();
-    externalCtrl.dispose();
+    disposeAfterDialog([internalCtrl, externalCtrl]);
   }
 
   /// A tinted rounded-square icon for settings rows (a more finished, app-like

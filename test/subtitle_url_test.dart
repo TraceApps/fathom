@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fathom/api/jellyfin_client.dart';
@@ -22,7 +24,7 @@ void main() {
         codec: 'subrip',
       ),
       'http://10.0.1.3:8096/Videos/$item/$item/Subtitles/0/0/Stream.srt'
-      '?api_key=TOKEN',
+      '?ApiKey=TOKEN',
     );
   });
 
@@ -34,7 +36,7 @@ void main() {
           itemId: 'abc',
           index: 3,
           codec: 'ass'),
-      'http://s:8096/Videos/abc/abc/Subtitles/3/0/Stream.ass?api_key=T',
+      'http://s:8096/Videos/abc/abc/Subtitles/3/0/Stream.ass?ApiKey=T',
     );
   });
 
@@ -47,7 +49,7 @@ void main() {
         index: 2,
         deliveryUrl: '/Videos/abc/abc/Subtitles/2/0/Stream.vtt',
       ),
-      'http://s:8096/Videos/abc/abc/Subtitles/2/0/Stream.vtt?api_key=T',
+      'http://s:8096/Videos/abc/abc/Subtitles/2/0/Stream.vtt?ApiKey=T',
     );
   });
 
@@ -60,7 +62,7 @@ void main() {
         index: 2,
         deliveryUrl: 'http://s:8096/x/Stream.srt?api_key=OTHER',
       ),
-      'http://s:8096/x/Stream.srt?api_key=OTHER',
+      'http://s:8096/x/Stream.srt?ApiKey=OTHER',
     );
   });
 
@@ -72,5 +74,38 @@ void main() {
     // Anything else is converted on the way out, so ask for a format every
     // player understands.
     expect(client.subtitleExtension('mov_text'), 'vtt');
+  });
+
+  test('keeps a server link already signed with ApiKey as it is', () {
+    expect(
+      client.subtitleUrl(
+        baseUrl: 'http://s:8096',
+        token: 'T',
+        itemId: 'abc',
+        index: 2,
+        deliveryUrl: '/x/Stream.srt?ApiKey=OTHER&a=1',
+      ),
+      'http://s:8096/x/Stream.srt?ApiKey=OTHER&a=1',
+    );
+  });
+
+  // Jellyfin 12 refuses `api_key` by default (401 on sign-in routes, 403 on
+  // the live socket Watch Together uses); `ApiKey` works on 10.10 onward.
+  test('no Jellyfin link is signed with the old api_key name', () {
+    final offenders = <String>[];
+    for (final f in Directory('lib').listSync(recursive: true)) {
+      if (f is! File || !f.path.endsWith('.dart')) continue;
+      if (f.path.contains('l10n/generated')) continue;
+      final lines = f.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        final l = lines[i];
+        if (l.trimLeft().startsWith('//')) continue;
+        if (l.contains("'api_key':") || l.contains('?api_key=') ||
+            l.contains('&api_key=') || l.contains("}api_key=")) {
+          offenders.add('${f.path}:${i + 1}');
+        }
+      }
+    }
+    expect(offenders, isEmpty);
   });
 }

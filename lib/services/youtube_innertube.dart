@@ -61,7 +61,7 @@ class YoutubeInnerTube {
 
   // The public web client identity InnerTube expects.
   static const _clientName = 'WEB';
-  static const _clientVersion = '2.20240726.00.00';
+  static const _clientVersion = '2.20261203.03.00';
 
   // Protobuf filter meaning "type = video", so channel/playlist cards never
   // appear in the response.
@@ -83,7 +83,7 @@ class YoutubeInnerTube {
                 'Accept-Language': 'en-US,en;q=0.9',
                 'User-Agent':
                     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-                        '(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                        '(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36',
               },
             ));
 

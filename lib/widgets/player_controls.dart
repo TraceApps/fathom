@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 
+import 'media_keys.dart';
 import '../api/jellyfin_client.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../models/base_item.dart';
@@ -422,6 +424,21 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
     _show();
   }
 
+  /// A tap or click on the picture. A mouse click plays or pauses (see
+  /// [_toggle]): the pointer's own movement already brought the chrome up.
+  /// A finger has no pointer to move, so with the chrome hidden its tap
+  /// only brings it up, and there's a way to see the time or reach a button
+  /// without pausing; with the chrome up it plays or pauses like a click.
+  void _tapPicture(PointerDeviceKind kind) {
+    final finger = kind == PointerDeviceKind.touch ||
+        kind == PointerDeviceKind.stylus;
+    if (finger && !_visible) {
+      _show();
+      return;
+    }
+    _toggle();
+  }
+
   /// D-pad control on a TV remote. The remote has no mouse to reveal the chrome
   /// and no way to press the on-screen buttons directly, so handle the transport
   /// here: any key reveals the controls; SELECT plays/pauses; LEFT/RIGHT seek;
@@ -455,9 +472,20 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
       return KeyEventResult.ignored; // let the route pop / exit
     }
     // Media play/pause always toggles, wherever focus is.
-    if (k == LogicalKeyboardKey.mediaPlayPause) {
-      _show();
-      _toggle();
+    if (handleMediaKey(
+      k,
+      playing: _playing,
+      held: event is KeyRepeatEvent,
+      canSeek: !widget.isLive,
+      toggle: () {
+        _show();
+        _toggle();
+      },
+      back: () => _seekZone(-widget.seekBackSeconds),
+      forward: () => _seekZone(widget.seekForwardSeconds),
+      next: widget.onNext,
+      previous: widget.onPrevious,
+    )) {
       return KeyEventResult.handled;
     }
     final wasHidden = !_visible;
@@ -566,7 +594,7 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: _toggle,
+                    onTapUp: (d) => _tapPicture(d.kind),
                     onDoubleTap: widget.isLive
                         ? (widget.showFullscreen
                             ? () => toggleFullscreen(context)
@@ -580,7 +608,7 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: _toggle,
+                    onTapUp: (d) => _tapPicture(d.kind),
                     onDoubleTap: widget.showFullscreen
                         ? () => toggleFullscreen(context)
                         : null,
@@ -589,7 +617,7 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: _toggle,
+                    onTapUp: (d) => _tapPicture(d.kind),
                     onDoubleTap: widget.isLive
                         ? (widget.showFullscreen
                             ? () => toggleFullscreen(context)
@@ -979,21 +1007,27 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                               onInteract: _show,
                               compact: true,
                             ),
+                          // The pill takes the spare room but hugs its left
+                          // edge, so the right group stays flush right. (A
+                          // Flexible beside a Spacer split the room 3:1.)
                           if (!widget.isLive && widget.chapters.isNotEmpty)
-                            Flexible(
-                              flex: 3,
-                              child: _ChapterPill(
-                                player: _p,
-                                chapters: widget.chapters,
-                                onTap: widget.onChapters == null
-                                    ? null
-                                    : () {
-                                        widget.onChapters!();
-                                        _show();
-                                      },
+                            Expanded(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: _ChapterPill(
+                                  player: _p,
+                                  chapters: widget.chapters,
+                                  onTap: widget.onChapters == null
+                                      ? null
+                                      : () {
+                                          widget.onChapters!();
+                                          _show();
+                                        },
+                                ),
                               ),
-                            ),
-                          const Spacer(),
+                            )
+                          else
+                            const Spacer(),
                           if (widget.onPrevious != null)
                             _BarButton(
                                 icon: Icons.skip_previous_rounded,
@@ -1012,7 +1046,7 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                                 }),
                           if (optional.isNotEmpty)
                             PopupMenuButton<VoidCallback>(
-                              tooltip: l.playerMore,
+                              tooltip: l.commonMore,
                               icon: const Icon(Icons.more_vert_rounded,
                                   color: Colors.white, size: 22),
                               onSelected: (fn) {
@@ -1039,12 +1073,9 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                                 active: widget.theaterActive,
                                 onTap: widget.onToggleTheater!,
                                 onInteract: _show),
-                          // No picture-in-picture while fullscreen: minimizing
-                          // there would hand the player to the dock from behind
-                          // the fullscreen route and strand it. Exit fullscreen
-                          // first, as the YouTube player does.
-                          if (widget.onMinimize != null &&
-                              !isFullscreen(context))
+                          // Also in fullscreen: the button leaves fullscreen
+                          // first (see _MinimizeButton).
+                          if (widget.onMinimize != null)
                             _MinimizeButton(
                                 onMinimize: widget.onMinimize!,
                                 onInteract: _show),
@@ -1097,21 +1128,27 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                             onInteract: _show,
                             compact: compactVolume,
                           ),
+                        // The pill takes the spare room but hugs its left
+                        // edge, so the right group stays flush right. (A
+                        // Flexible beside a Spacer split the room 3:1.)
                         if (!widget.isLive && widget.chapters.isNotEmpty)
-                          Flexible(
-                            flex: 3,
-                            child: _ChapterPill(
-                              player: _p,
-                              chapters: widget.chapters,
-                              onTap: widget.onChapters == null
-                                  ? null
-                                  : () {
-                                      widget.onChapters!();
-                                      _show();
-                                    },
+                          Expanded(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: _ChapterPill(
+                                player: _p,
+                                chapters: widget.chapters,
+                                onTap: widget.onChapters == null
+                                    ? null
+                                    : () {
+                                        widget.onChapters!();
+                                        _show();
+                                      },
+                              ),
                             ),
-                          ),
-                        const Spacer(),
+                          )
+                        else
+                          const Spacer(),
                         // Right cluster: Previous/Next lead it, then the
                         // track/nav pickers and view controls.
                         if (widget.onPrevious != null)
@@ -1163,8 +1200,7 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                               active: widget.theaterActive,
                               onTap: widget.onToggleTheater!,
                               onInteract: _show),
-                        // Hidden while fullscreen (see the folded branch above).
-                        if (widget.onMinimize != null && !isFullscreen(context))
+                        if (widget.onMinimize != null)
                           _MinimizeButton(
                               onMinimize: widget.onMinimize!,
                               onInteract: _show),
@@ -1608,9 +1644,12 @@ class _MinimizeButton extends StatelessWidget {
     return AnimatedIconButton(
       tooltip: AppLocalizations.of(context).playerMiniplayer,
       icon: Icons.picture_in_picture_alt_rounded,
-      onTap: () {
-        onMinimize();
+      onTap: () async {
         onInteract();
+        // From fullscreen, leave it first: docking from behind the fullscreen
+        // view would strand the player under it.
+        if (isFullscreen(context)) await exitFullscreen(context);
+        onMinimize();
       },
     );
   }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../routing/item_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../api/error_text.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../routing/app_shell.dart';
 import '../models/base_item.dart';
@@ -11,6 +13,7 @@ import '../widgets/media_image.dart';
 import '../widgets/motion.dart';
 import '../widgets/shimmer.dart';
 import '../widgets/ui_common.dart';
+import '../widgets/error_view.dart';
 
 /// Hub listing the user's libraries (Movies, Shows, Music, Recordings, Live
 /// TV, ...) so they're reachable straight from the sidebar.
@@ -18,11 +21,7 @@ class LibrariesScreen extends ConsumerWidget {
   const LibrariesScreen({super.key});
 
   void _open(BuildContext context, BaseItemDto view) {
-    if (view.collectionType == 'livetv') {
-      context.push('/livetv');
-    } else {
-      context.push('/library', extra: view);
-    }
+    openLibraryView(context, view);
   }
 
   @override
@@ -40,20 +39,13 @@ class LibrariesScreen extends ConsumerWidget {
             child: views.when(
               loading: () => const PosterGridSkeleton(
                   maxExtent: 300, aspectRatio: 16 / 10),
-              error: (e, _) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text('$e',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.error)),
-                ),
+              error: (e, _) => ErrorView(
+                message: errorText(e),
+                onRetry: () => ref.invalidate(userViewsProvider),
               ),
               data: (all) {
                 // Live TV has its own sidebar section; don't list it here.
-                final list = all
-                    .where((v) => v.collectionType != 'livetv')
-                    .toList();
+                final list = all.where(isLibraryView).toList();
                 if (list.isEmpty) {
                   return EmptyState(
                       icon: Icons.video_library_rounded,

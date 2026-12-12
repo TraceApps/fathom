@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +9,7 @@ import '../routing/app_shell.dart';
 import '../services/tv_mode.dart';
 import '../state/audio_player.dart';
 import '../state/radio.dart';
+import '../widgets/cached_image.dart';
 import '../widgets/context_menu.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/motion.dart';
@@ -216,6 +216,9 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
     final groups = <String, List<RadioStation>>{};
     final ungrouped = <RadioStation>[];
     for (final s in stations) {
+      // A favorite is listed once, under Favorites: listed again under its
+      // group (or Other) it read as the station saved twice.
+      if (s.favorite) continue;
       if (s.group != null && s.group!.isNotEmpty) {
         groups.putIfAbsent(s.group!, () => []).add(s);
       } else {
@@ -340,7 +343,8 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
     final ok = await confirm(context,
         title: l.radioDeleteGroup,
         message: l.radioDeleteGroupBody(group),
-        confirmLabel: l.commonRemove);
+        confirmLabel: l.commonRemove,
+        destructive: true);
     if (ok) {
       await ref.read(radioControllerProvider.notifier).deleteGroup(group);
     }
@@ -360,7 +364,7 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
           ? null
           : Builder(builder: (btnContext) {
               return IconButton(
-                tooltip: AppLocalizations.of(context).commonMoreOptions,
+                tooltip: AppLocalizations.of(context).commonMore,
                 icon: const Icon(Icons.more_vert_rounded),
                 onPressed: () {
                   final box = btnContext.findRenderObject() as RenderBox?;
@@ -586,14 +590,12 @@ class _StationTile extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: station.favicon != null
-            ? CachedNetworkImage(
-                imageUrl: station.favicon!,
-                fit: BoxFit.cover,
-                fadeInDuration: const Duration(milliseconds: 150),
+            ? CachedImage(
+                url: station.favicon!,
                 // Disk-cached, so a station's logo loads instantly on the second
                 // visit to the radio screen instead of re-downloading every time.
-                placeholder: (_, _) => _fallback(scheme),
-                errorWidget: (_, _, _) => _fallback(scheme),
+                placeholder: _fallback(scheme),
+                errorBuilder: (_) => _fallback(scheme),
               )
             : _fallback(scheme),
       ),

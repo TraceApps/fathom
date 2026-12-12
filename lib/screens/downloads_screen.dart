@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../api/error_text.dart';
 import '../models/base_item.dart';
 import '../state/audio_player.dart';
 import '../state/downloads.dart';
+import '../widgets/app_snack.dart';
+import '../widgets/page_width.dart';
 import '../widgets/context_menu.dart';
+import '../widgets/download_progress.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/glass.dart';
@@ -28,7 +32,9 @@ class DownloadsScreen extends ConsumerStatefulWidget {
 }
 
 class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
-  int _seg = 0; // 0 = Downloaded (library), 1 = Downloading (queue)
+  // 0 = Downloaded (library), 1 = Downloading (queue). Null until chosen:
+  // the page then opens on whichever has something in it.
+  int? _seg;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +49,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         all.where((e) => e.status == DownloadStatus.complete).toList();
     final showQueue = active.isNotEmpty;
     // No queue tab when nothing's in flight, so pin the view to the library.
-    final seg = showQueue ? _seg : 0;
+    // Nothing downloaded yet but something on its way: open on that, not on
+    // an empty library page with no word of why.
+    final seg = !showQueue ? 0 : (_seg ?? (complete.isEmpty ? 1 : 0));
     final hasActiveTransfer =
         active.any((e) => e.status == DownloadStatus.downloading);
 
@@ -62,7 +70,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       ),
       body: downloads.when(
         loading: () => const Center(child: AppSpinner()),
-        error: (e, _) => ErrorView(message: '$e'),
+        error: (e, _) => ErrorView(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(downloadsProvider),
+        ),
         data: (map) {
           if (map.isEmpty) {
             return EmptyState(
@@ -98,7 +109,13 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               Expanded(
                 child: seg == 1
                     ? _DownloadQueue(items: active)
-                    : _DownloadedLibrary(items: complete),
+                    : complete.isEmpty
+                        ? EmptyState(
+                            icon: Icons.download_done_rounded,
+                            title: l.downloadsNoneFinished,
+                            message: l.ytDownloadsScreenEmptyMessage,
+                          )
+                        : _DownloadedLibrary(items: complete),
               ),
             ],
           );
@@ -113,7 +130,8 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final ok = await confirm(context,
         title: l.downloadsCancelAll,
         message: l.downloadsCancelAllConfirm,
-        confirmLabel: l.downloadsCancelAll);
+        confirmLabel: l.downloadsCancelAll,
+        destructive: true);
     if (ok) await controller.cancelActive();
   }
 }
@@ -140,11 +158,12 @@ class _DownloadQueue extends StatelessWidget {
         _SeriesGroupTile(seriesId: g.key, episodes: g.value),
       for (final e in singles) _DownloadTile(entry: e),
     ];
-    return ListView.separated(
+    return PageWidth(maxWidth: cardListMaxWidth, builder: (c, inset) => ListView.separated(
+      padding: pageInsetsSafe(c, inset),
       itemCount: rows.length,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, i) => rows[i],
-    );
+    ));
   }
 }
 
@@ -361,7 +380,8 @@ class _DownloadedLibrary extends ConsumerWidget {
           final ok = await confirm(context,
               title: l.detailRemoveDownload,
               message: l.detailRemoveOfflineCopy(name),
-              confirmLabel: l.commonRemove);
+              confirmLabel: l.commonRemove,
+              destructive: true);
           if (ok) {
             await ref.read(downloadsProvider.notifier).deleteSeries(seriesId);
           }
@@ -486,6 +506,15 @@ class _DownloadTile extends ConsumerWidget {
   final bool indented;
   const _DownloadTile({required this.entry, this.indented = false});
 
+  Future<void> _retry(BuildContext context, DownloadsController c) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await c.retry(entry.itemId);
+    } catch (e) {
+      showErrorOn(messenger, e);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
@@ -493,6 +522,7 @@ class _DownloadTile extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final downloading = entry.status == DownloadStatus.downloading;
     final complete = entry.status == DownloadStatus.complete;
+    final failed = entry.status == DownloadStatus.failed;
     final statusColor =
         entry.status == DownloadStatus.failed ? scheme.error : scheme.primary;
     return ListTile(
@@ -517,21 +547,47 @@ class _DownloadTile extends ConsumerWidget {
       ),
       title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: switch (entry.status) {
-        DownloadStatus.downloading => LinearProgressIndicator(
-            value: entry.progress > 0 ? entry.progress : null),
+        DownloadStatus.downloading => DownloadProgressBar(
+            progress: entry.progress,
+            line: downloadProgressLine(l,
+                progress: entry.progress,
+                totalBytes: entry.totalBytes,
+                timeLeft: entry.timeLeft),
+          ),
         DownloadStatus.failed => Text(l.ytFailed),
         DownloadStatus.complete => Text(l.ytAvailableOffline),
       },
-      trailing: IconButton(
-        tooltip: downloading ? l.downloadCancel : l.commonRemove,
-        icon: Icon(
-            downloading ? Icons.close_rounded : Icons.delete_outline_rounded),
-        onPressed: () => controller.delete(entry.itemId),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // A failed one can be tried again: it could only be removed and
+          // found again to download.
+          if (failed)
+            IconButton(
+              tooltip: l.commonRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: () => _retry(context, controller),
+            ),
+          IconButton(
+            tooltip: downloading ? l.downloadCancel : l.commonRemove,
+            icon: Icon(downloading
+                ? Icons.close_rounded
+                : Icons.delete_outline_rounded),
+            onPressed: () => _removeAsking(
+              context,
+              running: downloading,
+              name: entry.name,
+              remove: () => controller.delete(entry.itemId),
+            ),
+          ),
+        ],
       ),
       onTap: complete
           ? () => context.push('/player',
               extra: BaseItemDto(id: entry.itemId, name: entry.name))
-          : null,
+          : failed
+              ? () => _retry(context, controller)
+              : null,
     );
   }
 }
@@ -586,15 +642,27 @@ class _SeriesGroupTile extends ConsumerWidget {
             icon: Icon(active.isNotEmpty
                 ? Icons.close_rounded
                 : Icons.delete_outline_rounded),
-            onPressed: () => controller.deleteSeries(seriesId),
+            onPressed: () => _removeAsking(
+              context,
+              running: active.isNotEmpty,
+              name: name,
+              remove: () => controller.deleteSeries(seriesId),
+            ),
           ),
         ],
       ),
       subtitle: active.isNotEmpty
-          ? LinearProgressIndicator(value: progress)
-          : Text('$done/$total'),
+          ? DownloadProgressBar(
+              progress: progress,
+              line: [
+                l.downloadCountOfTotal('$done', '$total'),
+                if (downloadPercent(progress) case final p?)
+                  l.downloadPercent(p),
+              ].join(downloadPartsSeparator),
+            )
+          : Text(l.downloadCountOfTotal('$done', '$total')),
       tilePadding: const EdgeInsets.only(left: 20, right: 4),
-      children: _seasonRows(l, controller),
+      children: _seasonRows(context, l, controller),
     );
   }
 
@@ -603,7 +671,11 @@ class _SeriesGroupTile extends ConsumerWidget {
   /// single unnamed/unknown season is listed without a header. When a download
   /// spans more than one season, each header also carries a cancel/remove for
   /// just that season.
-  List<Widget> _seasonRows(AppLocalizations l, DownloadsController controller) {
+  List<Widget> _seasonRows(
+    BuildContext context,
+    AppLocalizations l,
+    DownloadsController controller,
+  ) {
     final bySeason = <int, List<DownloadEntry>>{};
     for (final e in episodes) {
       bySeason.putIfAbsent(e.seasonNumber ?? -1, () => []).add(e);
@@ -624,7 +696,12 @@ class _SeriesGroupTile extends ConsumerWidget {
           label: s == 0 ? l.detailSpecials : l.detailSeasonNumber(s),
           active: active,
           onCancel: perSeasonCancel
-              ? () => controller.deleteSeason(seriesId, s)
+              ? () => _removeAsking(
+                  context,
+                  running: active,
+                  name: s == 0 ? l.detailSpecials : l.detailSeasonNumber(s),
+                  remove: () => controller.deleteSeason(seriesId, s),
+                )
               : null,
         ));
       }
@@ -675,4 +752,28 @@ class _SeasonSubheader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A download's own remove button. One still coming down is canceled at once
+/// (it can be started again); one that's complete is asked about first, as
+/// the same row's menu does: the button used to delete an episode, a season
+/// or a whole show's offline copies on one press.
+Future<void> _removeAsking(
+  BuildContext context, {
+  required bool running,
+  required String name,
+  required Future<void> Function() remove,
+}) async {
+  if (!running) {
+    final l = AppLocalizations.of(context);
+    final ok = await confirm(
+      context,
+      title: l.detailRemoveDownload,
+      message: l.detailRemoveOfflineCopy(name),
+      confirmLabel: l.commonRemove,
+      destructive: true,
+    );
+    if (!ok) return;
+  }
+  await remove();
 }

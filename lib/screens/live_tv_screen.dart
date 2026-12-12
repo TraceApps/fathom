@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../api/error_text.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../routing/app_shell.dart';
 import '../models/base_item.dart';
@@ -24,7 +25,7 @@ class LiveTvScreen extends ConsumerWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          leading: mobileDrawerLeading(context),
+          leading: mobileLeading(context),
           title: Text(l.extraLiveTvTitle),
           actions: [
             IconButton(
@@ -63,7 +64,10 @@ class _RecordingsList extends ConsumerWidget {
     final recordings = ref.watch(recordingsProvider);
     return recordings.when(
       loading: () => const Center(child: AppSpinner()),
-      error: (e, _) => ErrorView(message: '$e'),
+      error: (e, _) => ErrorView(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(recordingsProvider),
+        ),
       data: (items) {
         if (items.isEmpty) {
           return EmptyState(
@@ -124,7 +128,10 @@ class _ChannelsList extends ConsumerWidget {
     final channels = ref.watch(liveTvChannelsProvider);
     return channels.when(
       loading: () => const Center(child: AppSpinner()),
-      error: (e, _) => ErrorView(message: '$e'),
+      error: (e, _) => ErrorView(
+          message: errorText(e),
+          onRetry: () => ref.invalidate(liveTvChannelsProvider),
+        ),
       data: (items) {
         if (items.isEmpty) {
           return EmptyState(

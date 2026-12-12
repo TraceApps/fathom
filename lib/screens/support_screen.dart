@@ -1,3 +1,4 @@
+import '../widgets/page_width.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,15 +12,18 @@ import '../theme/app_theme.dart';
 class SupportScreen extends StatelessWidget {
   const SupportScreen({super.key});
 
+  /// Who makes Fathom ("from TraceApps", in About).
+  static const traceApps = 'https://traceapps.github.io/docs/';
   static const _kofi = 'https://ko-fi.com/traceapps';
   static const _sponsors = 'https://github.com/sponsors/TraceApps?metadata_app=fathom&metadata_from=app';
-  static const _repo = 'https://github.com/Fathom-Media/fathom';
-  static const _newIssue = 'https://github.com/Fathom-Media/fathom/issues/new/choose';
-  static const _translate =
-      'https://fathom-media.github.io/fathom/contributing/#translations';
+  static const _repo = 'https://github.com/TraceApps/fathom';
+  static const _newIssue = 'https://github.com/TraceApps/fathom/issues/new/choose';
+  static const _translate = 'https://hosted.weblate.org/engage/fathom/';
 
   static void _open(String url) =>
       launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+
+  static void openTraceApps() => _open(traceApps);
 
   @override
   Widget build(BuildContext context) {
@@ -28,8 +32,8 @@ class SupportScreen extends StatelessWidget {
     final scheme = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(title: Text(l.settingsSupport)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      body: PageWidth(builder: (_, inset) => ListView(
+        padding: pageInsets(inset, const EdgeInsets.fromLTRB(16, 8, 16, 24)),
         children: [
           Card(
             margin: EdgeInsets.zero,
@@ -107,7 +111,7 @@ class SupportScreen extends StatelessWidget {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }

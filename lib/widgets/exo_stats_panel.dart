@@ -13,7 +13,7 @@ class ExoStatsPanel extends StatelessWidget {
   const ExoStatsPanel(
       {super.key, required this.controller, required this.onClose});
 
-  static const _dash = '—';
+  static const _dash = '-';
 
   // Map ExoPlayer's raw MIME subtypes to the friendly names the media_kit panel
   // shows (mpv reports "vp9"/"aac" already), so both players read the same.
@@ -91,7 +91,7 @@ class ExoStatsPanel extends StatelessWidget {
                               fontSize: 13,
                               fontWeight: FontWeight.w700)),
                     ),
-                    InkResponse(
+                    Semantics(button: true, label: l.commonClose, child: InkResponse(
                       onTap: onClose,
                       radius: 18,
                       child: const Padding(
@@ -99,7 +99,7 @@ class ExoStatsPanel extends StatelessWidget {
                         child: Icon(Icons.close_rounded,
                             size: 16, color: Colors.white70),
                       ),
-                    ),
+                    )),
                   ],
                 ),
               ),

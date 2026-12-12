@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 
+import '../l10n/l10n.dart';
 import 'youtube_streams.dart';
 
 /// What a download produces.
@@ -45,6 +47,26 @@ class YtDownloadOptions {
     this.container = YtVideoContainer.mp4,
   });
 
+  /// Saved with an unfinished download, so it can be picked up or retried
+  /// exactly as it was asked for.
+  Map<String, dynamic> toJson() => {
+        'kind': kind.name,
+        if (preferredHeight != null) 'height': preferredHeight,
+        'audioFormat': audioFormat.name,
+        'audioBitrate': audioBitrate,
+        'container': container.name,
+      };
+
+  static YtDownloadOptions fromJson(Map<String, dynamic> j) => YtDownloadOptions(
+        kind: YtDownloadKind.values.asNameMap()[j['kind']] ?? YtDownloadKind.video,
+        preferredHeight: (j['height'] as num?)?.toInt(),
+        audioFormat:
+            YtAudioFormat.values.asNameMap()[j['audioFormat']] ?? YtAudioFormat.m4a,
+        audioBitrate: (j['audioBitrate'] as num?)?.toInt() ?? 320,
+        container: YtVideoContainer.values.asNameMap()[j['container']] ??
+            YtVideoContainer.mp4,
+      );
+
   /// Turns the saved `youtubeDownloadQuality` + `youtubeVideoContainer` prefs
   /// into options. Null when the quality is 'ask' (show the picker instead).
   static YtDownloadOptions? fromPrefs(String quality, String container) {
@@ -84,6 +106,36 @@ class YtDownloadProgress {
 
   double? get fraction =>
       total > 0 ? (received / total).clamp(0.0, 1.0) : null;
+}
+
+/// Estimates the time left in a download's current stage from how fast it
+/// has gone since that stage began. Says nothing for the first two seconds
+/// of a stage, or while the size is unknown, rather than guess wildly.
+class YtDownloadPace {
+  final DateTime Function() _now;
+  YtDownloadPace({DateTime Function()? now}) : _now = now ?? DateTime.now;
+
+  String _stage = '';
+  DateTime _since = DateTime.fromMillisecondsSinceEpoch(0);
+  int _from = 0;
+
+  Duration? timeLeft(YtDownloadProgress p) {
+    final now = _now();
+    if (p.stage != _stage || p.received < _from) {
+      _stage = p.stage;
+      _since = now;
+      _from = p.received;
+      return null;
+    }
+    final elapsed = now.difference(_since);
+    final got = p.received - _from;
+    if (p.total <= 0 || elapsed < const Duration(seconds: 2) || got <= 0) {
+      return null;
+    }
+    final left = (p.total - p.received).clamp(0, p.total);
+    return Duration(
+        microseconds: (left * elapsed.inMicroseconds / got).round());
+  }
 }
 
 /// Downloading a YouTube video to a file.
@@ -245,71 +297,78 @@ class YoutubeDownloader {
 
     try {
       while (true) {
-        final end = received + _chunkSize - 1;
-
         // Retry the chunk, not the file. Ranged requests make that possible:
-        // a failure mid-download resumes from the bytes already written rather
-        // than starting a 200MB video again.
-        Response<ResponseBody>? res;
+        // a failure, whether the request is refused or the connection drops
+        // halfway through the chunk, picks up from the last byte written
+        // rather than starting a 200MB video again.
+        int chunkBytes = 0;
+        int status = 206;
         for (var attempt = 1; ; attempt++) {
+          final from = received;
+          final end = from + _chunkSize - 1;
           try {
-            res = await _dio.get<ResponseBody>(
+            final res = await _dio.get<ResponseBody>(
               url,
               cancelToken: cancel,
               options: Options(
                 responseType: ResponseType.stream,
-                headers: {'Range': 'bytes=$received-$end'},
+                headers: {'Range': 'bytes=$from-$end'},
                 // 206 is the ranged answer we want; 200 means the server
-                // ignored the header and is sending everything, which works.
-                validateStatus: (s) => s == 200 || s == 206,
+                // ignored the header and is sending everything, which works
+                // from the start of the file only.
+                validateStatus: (s) => s == 206 || (s == 200 && from == 0),
               ),
             );
+            status = res.statusCode ?? 206;
+
+            // "bytes 0-10485759/30760668": the only place the full size appears.
+            if (total < 0) {
+              final cr = res.headers.value('content-range');
+              final slash = cr?.lastIndexOf('/') ?? -1;
+              if (cr != null && slash != -1) {
+                total = int.tryParse(cr.substring(slash + 1)) ?? -1;
+              } else {
+                total = int.tryParse(
+                        res.headers.value('content-length') ?? '') ??
+                    -1;
+              }
+            }
+
+            // Throttled: an unthrottled callback fires on every raw stream
+            // chunk (dozens of times a second on a fast connection), and each
+            // one rebuilds every widget watching the downloads list. Still
+            // reports the final byte count below so the bar doesn't stall
+            // between ticks.
+            var lastReport = DateTime.now();
+            await for (final bytes in res.data!.stream) {
+              sink.add(bytes);
+              received += bytes.length;
+              final now = DateTime.now();
+              if (now.difference(lastReport) >=
+                  const Duration(milliseconds: 150)) {
+                lastReport = now;
+                onProgress(YtDownloadProgress(
+                    received: received, total: total, stage: stage));
+              }
+            }
+            chunkBytes = received - from;
             break;
           } on DioException catch (e) {
             // A cancel is a decision, not a failure: never retry it.
             if (e.type == DioExceptionType.cancel) rethrow;
             if (attempt >= retries) rethrow;
-            await Future<void>.delayed(Duration(seconds: attempt));
+          } on IOException {
+            // The connection dropped mid-chunk: what arrived is kept.
+            if (cancel.isCancelled) rethrow;
+            if (attempt >= retries) rethrow;
           }
-        }
-
-        // "bytes 0-10485759/30760668" — the only place the full size appears.
-        if (total < 0) {
-          final cr = res.headers.value('content-range');
-          final slash = cr?.lastIndexOf('/') ?? -1;
-          if (cr != null && slash != -1) {
-            total = int.tryParse(cr.substring(slash + 1)) ?? -1;
-          } else {
-            total = int.tryParse(
-                    res.headers.value('content-length') ?? '') ??
-                -1;
-          }
-        }
-
-        var chunkBytes = 0;
-        // Throttled: an unthrottled callback fires on every raw stream chunk
-        // (dozens of times a second on a fast connection), and each one
-        // rebuilds every widget watching the downloads list — fine for one
-        // download, but with several running at once it was enough to make
-        // the whole app janky, not just the downloads UI. Still reports the
-        // final byte count below so the bar doesn't stall between ticks.
-        var lastReport = DateTime.now();
-        await for (final bytes in res.data!.stream) {
-          sink.add(bytes);
-          chunkBytes += bytes.length;
-          received += bytes.length;
-          final now = DateTime.now();
-          if (now.difference(lastReport) >= const Duration(milliseconds: 150)) {
-            lastReport = now;
-            onProgress(YtDownloadProgress(
-                received: received, total: total, stage: stage));
-          }
+          await Future<void>.delayed(Duration(seconds: attempt * 2));
         }
         onProgress(
             YtDownloadProgress(received: received, total: total, stage: stage));
 
         // The server ignored the Range header and sent the lot: done already.
-        if (res.statusCode == 200) break;
+        if (status == 200) break;
         // A short chunk means the end of the file, whatever the total said.
         if (chunkBytes == 0) break;
         if (total > 0 && received >= total) break;
@@ -319,6 +378,13 @@ class YoutubeDownloader {
       await sink.close();
     }
   }
+
+  /// [_fetch], for tests.
+  @visibleForTesting
+  Future<void> debugFetch(String url, String target,
+          {int retries = 3, CancelToken? cancel}) =>
+      _fetch(url, target, 'video', (_) {}, cancel ?? CancelToken(),
+          retries: retries);
 
   /// Muxes [video] and [audio] into [output] without re-encoding. mp4 needs the
   /// faststart flag; mkv takes any codec pairing as-is, so it's dropped there.
@@ -383,12 +449,11 @@ class YoutubeDownloader {
     if (kind == YtDownloadKind.audio) {
       final audio = streams.audioUrl;
       if (audio == null) {
-        throw Exception('No audio-only stream for this video.');
+        throw Exception(tr.errYtNoAudio);
       }
       if (audioFormat == YtAudioFormat.mp3) {
         if (!await hasFfmpeg()) {
-          throw Exception(
-              'ffmpeg is needed to save as MP3. Install it, or choose M4A.');
+          throw Exception(tr.errYtNeedsFfmpegMp3);
         }
         final aTmp = File(
             '${into.path}/.fathom-${DateTime.now().microsecondsSinceEpoch}.audio');
@@ -453,7 +518,7 @@ class YoutubeDownloader {
 
     final quality = _pick(streams.qualities, preferredHeight);
     if (quality == null || streams.audioUrl == null) {
-      throw Exception('No downloadable stream for this video.');
+      throw Exception(tr.errYtNoStream);
     }
 
     // Scratch files next to the target, then merged and cleaned up. A temp dir
