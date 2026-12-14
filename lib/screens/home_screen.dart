@@ -156,19 +156,6 @@ class HomeScreen extends ConsumerWidget {
                         ),
                       )
                     : null,
-                'nextUp' => prefs.showNextUp
-                    ? _sectionSliver(
-                        context,
-                        title: l.browseNextUp,
-                        height: _resumeRowHeight,
-                        async: ref.watch(nextUpItemsProvider),
-                        onRetry: () => ref.invalidate(nextUpItemsProvider),
-                        cardBuilder: (item) => ContinueCard(
-                          item: item,
-                          onTap: () => context.push('/item', extra: item),
-                        ),
-                      )
-                    : null,
                 'arrDownloading' => arrRows && prefs.showArrDownloading
                     ? const SliverToBoxAdapter(
                         child: ArrDownloadingRow(height: _resumeRowHeight),

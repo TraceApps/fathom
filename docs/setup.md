@@ -15,7 +15,7 @@ That is all that is required. The optional integrations below stay off until you
 !!! tip "Quick Connect"
     If your server has Jellyfin Quick Connect enabled, press **Use Quick Connect** instead of typing a password. Fathom shows a code: open Quick Connect on a device where you're already signed in to Jellyfin and enter it there.
 
-Once connected, your libraries, Home layout, resume list, and Next Up appear straight away.
+Once connected, your libraries, Home, and Continue Watching (what you stopped part-way through, and the next episode of each show you're watching) appear straight away.
 
 - **At home and away**: tap your server under **Account** in **Settings** and give it a **Home Address** and a **Remote Address**. Fathom uses the home one on your own network and the remote one everywhere else, switching by itself.
 - **More accounts or servers**: **Settings → Accounts** adds another Jellyfin user or server, and switches between them without signing in again.

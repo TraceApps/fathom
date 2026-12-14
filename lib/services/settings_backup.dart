@@ -89,7 +89,7 @@ const youtubeLibraryStores = <String, String>{
 
 const _appearanceKeys = <String>{
   'themeMode', 'accentColor', 'amoled', 'showGreeting',
-  'homeBanner', 'showContinueWatching', 'showNextUp', 'showRecentlyAdded',
+  'homeBanner', 'showContinueWatching', 'showRecentlyAdded',
   'showMyMedia', 'showArrDownloading', 'showArrComingUp', 'showLibraryLatest',
   'showGenreRows', 'homeRowOrder',
   'navOrder', 'navHidden', 'cardRating', 'libraryViewMode', 'interfaceScale',

@@ -22,7 +22,6 @@ Map<String, int> defaultKeyBindings() => {
 /// coming up) are only there while one of the apps is connected.
 const kHomeRows = <String>[
   'continueWatching',
-  'nextUp',
   'arrDownloading',
   'recentlyAdded',
   'arrComingUp',
@@ -184,7 +183,6 @@ class Prefs {
   final String startupScreen; // 'home' | 'libraries' | 'livetv'
   final String homeBanner; // 'carousel' | 'hide'
   final bool showContinueWatching;
-  final bool showNextUp;
   final bool showRecentlyAdded;
   final bool showMyMedia;
   // Sonarr's and Radarr's rows. Only there while one of the apps is connected.
@@ -463,7 +461,6 @@ class Prefs {
     this.startupScreen = 'home',
     this.homeBanner = 'carousel',
     this.showContinueWatching = true,
-    this.showNextUp = true,
     this.showRecentlyAdded = true,
     this.showMyMedia = true,
     this.showArrDownloading = true,
@@ -620,7 +617,6 @@ class Prefs {
     String? startupScreen,
     String? homeBanner,
     bool? showContinueWatching,
-    bool? showNextUp,
     bool? showRecentlyAdded,
     bool? showMyMedia,
     bool? showArrDownloading,
@@ -778,7 +774,6 @@ class Prefs {
         homeBanner: homeBanner ?? this.homeBanner,
         showContinueWatching:
             showContinueWatching ?? this.showContinueWatching,
-        showNextUp: showNextUp ?? this.showNextUp,
         showRecentlyAdded: showRecentlyAdded ?? this.showRecentlyAdded,
         showMyMedia: showMyMedia ?? this.showMyMedia,
         showArrDownloading: showArrDownloading ?? this.showArrDownloading,
@@ -948,7 +943,6 @@ class Prefs {
         'startupScreen': startupScreen,
         'homeBanner': homeBanner,
         'showContinueWatching': showContinueWatching,
-        'showNextUp': showNextUp,
         'showRecentlyAdded': showRecentlyAdded,
         'showMyMedia': showMyMedia,
         'showArrDownloading': showArrDownloading,
@@ -1111,7 +1105,6 @@ class Prefs {
         startupScreen: j['startupScreen'] as String? ?? 'home',
         homeBanner: j['homeBanner'] as String? ?? 'carousel',
         showContinueWatching: j['showContinueWatching'] as bool? ?? true,
-        showNextUp: j['showNextUp'] as bool? ?? true,
         showRecentlyAdded: j['showRecentlyAdded'] as bool? ?? true,
         showMyMedia: j['showMyMedia'] as bool? ?? true,
         showArrDownloading: j['showArrDownloading'] as bool? ?? true,

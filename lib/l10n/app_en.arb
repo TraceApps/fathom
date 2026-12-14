@@ -1829,10 +1829,6 @@
   "@homeLayoutContinueWatching": {
     "description": "Home row title: resume in-progress items."
   },
-  "homeLayoutNextUp": "Next Up",
-  "@homeLayoutNextUp": {
-    "description": "Home row title: the next episode to watch."
-  },
   "homeLayoutRecentlyAdded": "Recently Added",
   "@homeLayoutRecentlyAdded": {
     "description": "Home row title: recently added items."
@@ -3269,10 +3265,6 @@
   "autoYoutubeSubscriptions": "Subscriptions",
   "@autoYoutubeSubscriptions": {
     "description": "Android Auto browse subcategory: channels the user follows on YouTube."
-  },
-  "browseNextUp": "Next Up",
-  "@browseNextUp": {
-    "description": "Home row title: the next episode to watch."
   },
   "browseRecentlyAdded": "Recently Added",
   "@browseRecentlyAdded": {
