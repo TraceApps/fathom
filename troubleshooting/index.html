@@ -888,6 +888,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-sign-in-page-answered-instead-of-an-app" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        "A sign-in page answered instead of" an app
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#qbittorrent-refuses-the-sign-in" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1207,6 +1218,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-sign-in-page-answered-instead-of-an-app" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        "A sign-in page answered instead of" an app
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#qbittorrent-refuses-the-sign-in" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1393,6 +1415,15 @@
 </ol>
 <p>This allowance is per device and gets cleared when you switch phones, reinstall Fathom, or update the Android Auto app, so you may need to redo it after any of those.</p>
 <h2 id="manage">Manage<a class="headerlink" href="#manage" title="Permanent link">&para;</a></h2>
+<h3 id="a-sign-in-page-answered-instead-of-an-app">"A sign-in page answered instead of" an app<a class="headerlink" href="#a-sign-in-page-answered-instead-of-an-app" title="Permanent link">&para;</a></h3>
+<p>A sign-in proxy, such as Authentik or Authelia, sits in front of that app and asked Fathom to log in. Fathom talks to Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, Seerr, qBittorrent and SABnzbd through their APIs, with the key or password you gave it, and can't get through a proxy's login page. Let the API through without the proxy's sign-in, and keep the app's web page behind it:</p>
+<ul>
+<li><strong>Authentik</strong>: in the app's proxy provider, add <code>^/api/.*</code> to <strong>Unauthenticated Paths</strong>. If the app has a URL base, put it in front (<code>^/sonarr/api/.*</code>). With <strong>Forward auth (domain level)</strong>, Authentik checks these against the whole address instead, such as <code>^https://sonarr\.example\.com/api/.*</code>.</li>
+<li><strong>Authelia</strong>, and other proxies: a rule that lets the app's <code>/api/</code> paths past the sign-in (in Authelia, a <code>bypass</code> access-control rule for those paths).</li>
+</ul>
+<p>The API stays protected: it still needs the app's own key. Leave the app's <code>/MediaCover/</code> paths behind the sign-in, because Sonarr and Radarr serve their posters there without one. Fathom loads most posters from their online sources instead; only some Lidarr artist pictures come from there.</p>
+<p>Jellyfin is different: its apps, Fathom included, can't sign in through a proxy like this at all, so Jellyfin itself has to be reachable without it. Fathom says so when it meets one in front of Jellyfin.</p>
+<p>Some proxies refuse the request instead of showing a sign-in page. Fathom then says the app rejected the API key, or that you're signed out of Jellyfin, even with the right one: the same fix applies.</p>
 <h3 id="qbittorrent-refuses-the-sign-in">qBittorrent refuses the sign-in<a class="headerlink" href="#qbittorrent-refuses-the-sign-in" title="Permanent link">&para;</a></h3>
 <p>Check the username and password first; they're the ones for qBittorrent's Web UI. If they're right, qBittorrent may be refusing the address Fathom used: it checks that the address matches its own, which fails behind a reverse proxy or when Docker maps its port to another number. Turn off <strong>Enable Host header validation</strong> in qBittorrent's <strong>Options → WebUI</strong>, or reach it at the address and port it expects. After too many failed sign-ins in a row, qBittorrent also blocks the device for a while (an hour, by default); wait, then try again. Fathom tries a refused sign-in only once until you change the username or password, so it doesn't run into that block on its own.</p>
 <h3 id="manage-notifications-arrive-late-on-android">Manage notifications arrive late on Android<a class="headerlink" href="#manage-notifications-arrive-late-on-android" title="Permanent link">&para;</a></h3>
@@ -1421,7 +1452,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 12, 2026 08:33:58 UTC">December 12, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 14, 2026 11:36:30 UTC">December 14, 2026</span>
   </span>
 
     
