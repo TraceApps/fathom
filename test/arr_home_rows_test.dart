@@ -306,7 +306,6 @@ void main() {
     test('a new install has them between the rows they belong with', () {
       expect(homeRowsInOrder(kHomeRows), [
         'continueWatching',
-        'nextUp',
         'arrDownloading',
         'recentlyAdded',
         'arrComingUp',
@@ -319,6 +318,8 @@ void main() {
     });
 
     test('an order saved before them gets them in the same places', () {
+      // It names Next Up, a row 1.0 had: Continue Watching shows those
+      // episodes, so it's gone.
       expect(homeRowsInOrder(before), kHomeRows);
       // Rearranged: each still follows the row it follows by default.
       expect(
@@ -333,7 +334,6 @@ void main() {
           'recentlyAdded',
           'arrComingUp',
           'continueWatching',
-          'nextUp',
           'arrDownloading',
         ],
       );
@@ -344,7 +344,6 @@ void main() {
         'arrComingUp',
         'myMedia',
         'arrDownloading',
-        'nextUp',
         'continueWatching',
         'recentlyAdded',
       ];
@@ -353,14 +352,15 @@ void main() {
 
     test('unknown and repeated names are dropped, missing rows put in', () {
       expect(
-        homeRowsInOrder(const ['nextUp', 'gone', 'nextUp', 'myMedia']),
+        homeRowsInOrder(
+          const ['recentlyAdded', 'gone', 'recentlyAdded', 'myMedia'],
+        ),
         [
-          'nextUp',
           'arrDownloading',
+          'recentlyAdded',
           'arrComingUp',
           'myMedia',
           'continueWatching',
-          'recentlyAdded',
         ],
       );
       // Nothing usable saved: the order of a new install.
@@ -369,18 +369,16 @@ void main() {
     });
 
     test('moving the rows listed keeps a row that isn\'t where it was', () {
-      // Home Layout without the apps lists four rows. My Media goes first.
+      // Home Layout without the apps lists three rows. My Media goes first.
       expect(
         homeRowsMoved(kHomeRows, shown: const [
           'myMedia',
           'continueWatching',
-          'nextUp',
           'recentlyAdded',
         ]),
         [
           'myMedia',
           'continueWatching',
-          'nextUp',
           'arrDownloading',
           'recentlyAdded',
           'arrComingUp',
@@ -389,10 +387,10 @@ void main() {
       // One that led the order still leads it.
       expect(
         homeRowsMoved(
-          const ['arrDownloading', 'continueWatching', 'nextUp'],
-          shown: const ['nextUp', 'continueWatching'],
+          const ['arrDownloading', 'continueWatching', 'recentlyAdded'],
+          shown: const ['recentlyAdded', 'continueWatching'],
         ),
-        ['arrDownloading', 'nextUp', 'continueWatching'],
+        ['arrDownloading', 'recentlyAdded', 'continueWatching'],
       );
       // With every row listed the new order is simply the one saved.
       final all = [...kHomeRows.reversed];
@@ -1409,7 +1407,6 @@ void main() {
       await open(t, connected: true);
       expect(listed(t), [
         'Continue Watching',
-        'Next Up',
         'Downloading Now',
         'Recently Added',
         'Coming This Week',
@@ -1428,7 +1425,6 @@ void main() {
       await open(t, connected: false);
       expect(listed(t), [
         'Continue Watching',
-        'Next Up',
         'Recently Added',
         'My Media',
       ]);
@@ -1460,17 +1456,16 @@ void main() {
       t,
     ) async {
       final c = await open(t, connected: false);
-      // My Media, the last of four, dragged to the top.
+      // My Media, the last of three, dragged to the top.
       final list = t.widget<ReorderableListView>(
         find.byType(ReorderableListView),
       );
       // ignore: deprecated_member_use
-      list.onReorder!(3, 0);
+      list.onReorder!(2, 0);
       await t.pump();
       expect(saved(c).homeRowOrder, [
         'myMedia',
         'continueWatching',
-        'nextUp',
         'arrDownloading',
         'recentlyAdded',
         'arrComingUp',
@@ -1478,7 +1473,6 @@ void main() {
       expect(listed(t), [
         'My Media',
         'Continue Watching',
-        'Next Up',
         'Recently Added',
       ]);
     });
@@ -1498,11 +1492,11 @@ void main() {
           ],
         ),
       );
+      // Next Up, which 1.0 had, isn't listed any more.
       expect(listed(t), [
         'Recently Added',
         'Coming This Week',
         'Continue Watching',
-        'Next Up',
         'Downloading Now',
         'My Media',
       ]);

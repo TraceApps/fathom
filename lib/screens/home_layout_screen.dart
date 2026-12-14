@@ -15,7 +15,6 @@ class HomeLayoutScreen extends ConsumerWidget {
 
   static Map<String, String> _titles(AppLocalizations l) => {
         'continueWatching': l.homeLayoutContinueWatching,
-        'nextUp': l.homeLayoutNextUp,
         'recentlyAdded': l.homeLayoutRecentlyAdded,
         'myMedia': l.homeLayoutMyMedia,
         'arrDownloading': l.arrHomeDownloading,
@@ -24,7 +23,6 @@ class HomeLayoutScreen extends ConsumerWidget {
 
   bool _visible(Prefs p, String id) => switch (id) {
         'continueWatching' => p.showContinueWatching,
-        'nextUp' => p.showNextUp,
         'recentlyAdded' => p.showRecentlyAdded,
         'myMedia' => p.showMyMedia,
         'arrDownloading' => p.showArrDownloading,
@@ -34,7 +32,6 @@ class HomeLayoutScreen extends ConsumerWidget {
 
   Prefs _toggle(Prefs p, String id, bool v) => switch (id) {
         'continueWatching' => p.copyWith(showContinueWatching: v),
-        'nextUp' => p.copyWith(showNextUp: v),
         'recentlyAdded' => p.copyWith(showRecentlyAdded: v),
         'myMedia' => p.copyWith(showMyMedia: v),
         'arrDownloading' => p.copyWith(showArrDownloading: v),

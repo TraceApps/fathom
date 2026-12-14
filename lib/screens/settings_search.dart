@@ -171,7 +171,7 @@ List<SettingResult> _everySetting(AppLocalizations l) => <SettingResult>[
 
   // Home
   SettingResult(title: l.searchHomeBanner, section: l.searchHome, icon: _home, route: '/preferences', extra: 'home', keywords: ['banner', 'hero', 'featured', 'spotlight']),
-  SettingResult(title: l.searchHomeLayout, section: l.searchHome, icon: _home, route: '/home-layout', keywords: ['layout', 'rows', 'reorder', 'sections', 'customize home', 'downloading now', 'coming this week', 'sonarr', 'radarr', 'latest', 'library', 'genre', 'genres', 'continue watching', 'recently added', 'my media', 'next up', 'downloading now', 'coming this week', 'hide', 'show']),
+  SettingResult(title: l.searchHomeLayout, section: l.searchHome, icon: _home, route: '/home-layout', keywords: ['layout', 'rows', 'reorder', 'sections', 'customize home', 'downloading now', 'coming this week', 'sonarr', 'radarr', 'latest', 'library', 'genre', 'genres', 'continue watching', 'recently added', 'my media', 'downloading now', 'coming this week', 'hide', 'show']),
   SettingResult(title: l.homeLayoutLatestByLibrary, section: l.searchHome, icon: _home, route: '/home-layout', keywords: ['latest', 'library', 'libraries', 'rows', 'home']),
   SettingResult(title: l.homeLayoutGenreRows, section: l.searchHome, icon: _home, route: '/home-layout', keywords: ['genre', 'genres', 'rows', 'home']),
   SettingResult(title: l.browseCustomizeDiscover, section: l.settingsArr, icon: Icons.tune_rounded, route: '/seerr-layout', keywords: ['discover', 'customize', 'layout', 'rows', 'slider', 'sliders', 'reorder', 'hide', 'seerr', 'add slider', 'reset']),
