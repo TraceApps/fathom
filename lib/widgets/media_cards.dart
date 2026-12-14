@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../l10n/generated/app_localizations.dart';
 import '../models/base_item.dart';
@@ -834,17 +836,7 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                           ),
                         ),
                       Positioned.fill(
-                        child: Center(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.45),
-                              shape: BoxShape.circle,
-                            ),
-                            padding: const EdgeInsets.all(8),
-                            child: const Icon(Icons.play_arrow_rounded,
-                                color: Colors.white, size: 28),
-                          ),
-                        ),
+                        child: Center(child: _PlayCircle(item: item)),
                       ),
                       if (_canMenu)
                         Positioned(
@@ -901,6 +893,58 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
 }
 
 /// Landscape library tile with the library name overlaid.
+/// The round button in the middle of a Continue Watching card: it plays (from
+/// where you stopped), while the rest of the card opens the title's page.
+/// On a TV the card is one stop for the remote and its Select opens the page,
+/// so the button is only drawn there: a stop of its own would take a second
+/// press to get past on every card.
+class _PlayCircle extends StatelessWidget {
+  final BaseItemDto item;
+  const _PlayCircle({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final circle = Container(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        shape: BoxShape.circle,
+      ),
+      padding: const EdgeInsets.all(8),
+      child: const Icon(
+        Icons.play_arrow_rounded,
+        color: Colors.white,
+        size: 28,
+      ),
+    );
+    if (isTvDevice) return circle;
+    final l = AppLocalizations.of(context);
+    final label = item.canResume ? l.detailResume : l.commonPlay;
+    void play() => context.push('/player', extra: item);
+    // A screen reader hears the whole card as one button that opens the
+    // page (its semantics are merged); playing is offered as an action of it.
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        customSemanticsActions: {CustomSemanticsAction(label: label): play},
+        excludeSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            // Reached with the mouse or a finger; the keyboard has the card
+            // (Enter opens its page) and its menu's Resume.
+            canRequestFocus: false,
+            onTap: play,
+            child: circle,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class LibraryCard extends StatelessWidget {
   final BaseItemDto item;
   final VoidCallback? onTap;
