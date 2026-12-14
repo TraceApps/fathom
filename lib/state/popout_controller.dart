@@ -50,7 +50,8 @@ class PopoutController extends Notifier<bool> {
       await windowManager.setMinimumSize(const Size(900, 620));
       // Put the window back the way it was: re-maximize if it had been, else
       // restore the exact pre-pop-out size.
-      // A fullscreen window (a --fullscreen launch) goes back to fullscreen.
+      // A fullscreen window (a --fullscreen launch, or one the desktop made
+      // fullscreen) goes back to fullscreen.
       if (_wasFullScreen) {
         await windowManager.setFullScreen(true);
       } else if (_wasMaximized) {

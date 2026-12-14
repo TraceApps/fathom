@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../services/tv_mode.dart';
 import '../api/mdblist_client.dart';
 import '../state/interface_scale.dart';
 import '../l10n/generated/app_localizations.dart';
@@ -100,7 +99,7 @@ List<SettingResult> userSettingsIndex(
     }
     // The choice of player: Android's.
     if (r.title == l.prefsPlayerBackend) return Platform.isAndroid;
-    if (r.title == l.searchInterfaceSize) return desktop && !isTvDevice;
+    if (r.title == l.searchInterfaceSize) return desktop;
     if (needsManage.contains(r.title)) return manage;
     if (r.title == l.browseCustomizeDiscover) return seerr;
     // With YouTube off its page has the one switch that turns it on.

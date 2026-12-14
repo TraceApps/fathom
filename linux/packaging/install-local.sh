@@ -30,9 +30,10 @@ for png in "$here"/icons/fathom-*.png; do
   cp -f "$png" "$dest/$APP_ID.png"
 done
 
-# Install the .desktop, rewriting Exec to the absolute bundle path so a
+# Install the .desktop, rewriting each Exec (Fathom and its TV Mode action)
+# to the absolute bundle path so a
 # double-click launches the built binary rather than relying on PATH.
-sed "s|^Exec=fathom$|Exec=$exe|" "$here/$APP_ID.desktop" > "$apps_dir/$APP_ID.desktop"
+sed -e "s|^Exec=fathom$|Exec=$exe|" -e "s|^Exec=fathom |Exec=$exe |" "$here/$APP_ID.desktop" > "$apps_dir/$APP_ID.desktop"
 
 # Refresh caches so the desktop picks up the new entry/icons immediately.
 update-desktop-database "$apps_dir" >/dev/null 2>&1 || true

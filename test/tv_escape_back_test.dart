@@ -46,4 +46,36 @@ void main() {
   testWidgets('off outside the TV interface on a computer', (tester) async {
     expect(await pressEsc(tester, enabled: false), 0);
   });
+
+  testWidgets('in a text field, Esc leaves the field, not the page',
+      (tester) async {
+    var backs = 0;
+    final field = FocusNode();
+    addTearDown(field.dispose);
+    // Placed as the app places it: above the Navigator, so focus that
+    // leaves a field (onto the page) is still below it.
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => TvEscapeGoesBack(
+        enabled: true,
+        back: () async {
+          backs++;
+          return true;
+        },
+        child: child!,
+      ),
+      home: Material(
+        child: TextField(focusNode: field, autofocus: true),
+      ),
+    ));
+    await tester.pump();
+    expect(field.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(field.hasFocus, isFalse);
+    expect(backs, 0);
+    // The next Esc, out of the field, goes back.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(backs, 1);
+  });
 }
