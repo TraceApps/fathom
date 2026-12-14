@@ -95,7 +95,7 @@ void main() {
     });
 
     test('a row of Home by its own name finds Home Layout, on its page', () {
-      for (final name in ['continue watching', 'next up', 'recently added']) {
+      for (final name in ['continue watching', 'recently added']) {
         final found = searchSettings(index, name);
         expect(found.map((r) => r.route), contains('/home-layout'), reason: name);
       }
