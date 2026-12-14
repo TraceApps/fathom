@@ -28,7 +28,8 @@ import 'support_screen.dart';
 /// localized — these are platform proper nouns (Android TV, Windows, …). TV is a
 /// runtime distinction from plain Android (same APK).
 String platformLabel() {
-  if (isTvDevice) return 'Android TV';
+  // The device, not the interface: a computer in TV mode is still itself.
+  if (isTelevision) return 'Android TV';
   if (Platform.isAndroid) return 'Android';
   if (Platform.isWindows) return 'Windows';
   if (Platform.isLinux) return 'Linux';

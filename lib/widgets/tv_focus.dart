@@ -1533,6 +1533,7 @@ class _TvPageEndsState extends State<TvPageEnds> {
 /// page could only be left with a mouse. Runs only when nothing focused used
 /// the key, and steps back through the router, so pages that guard Back still
 /// decide. With nothing to go back to it does nothing, never quitting Fathom.
+/// In a text field, Esc leaves the field first.
 class TvEscapeGoesBack extends StatelessWidget {
   const TvEscapeGoesBack({
     super.key,
@@ -1555,6 +1556,14 @@ class TvEscapeGoesBack extends StatelessWidget {
         if (event is! KeyDownEvent ||
             event.logicalKey != LogicalKeyboardKey.escape) {
           return KeyEventResult.ignored;
+        }
+        // Typing on a keyboard: Esc leaves the field first, the way Back
+        // closes the on-screen keyboard on Android TV.
+        final focused = FocusManager.instance.primaryFocus;
+        if (focused?.context?.findAncestorStateOfType<EditableTextState>() !=
+            null) {
+          focused!.unfocus();
+          return KeyEventResult.handled;
         }
         unawaited(back());
         return KeyEventResult.handled;
