@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show mergeSort;
@@ -1521,6 +1522,44 @@ class _TvPageEndsState extends State<TvPageEnds> {
       skipTraversal: true,
       onKeyEvent: _onKey,
       child: widget.child,
+    );
+  }
+}
+
+/// The TV interface on a computer (Force TV Mode, or `--tv`): Esc is the
+/// remote's Back. Android TV gets Back from the system; a desktop has nothing
+/// that turns Esc into it, so without this the player (which hides its
+/// controls on the first Back and leaves the second to the system) and every
+/// page could only be left with a mouse. Runs only when nothing focused used
+/// the key, and steps back through the router, so pages that guard Back still
+/// decide. With nothing to go back to it does nothing, never quitting Fathom.
+class TvEscapeGoesBack extends StatelessWidget {
+  const TvEscapeGoesBack({
+    super.key,
+    required this.enabled,
+    required this.back,
+    required this.child,
+  });
+
+  final bool enabled;
+  final Future<bool> Function() back;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent ||
+            event.logicalKey != LogicalKeyboardKey.escape) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(back());
+        return KeyEventResult.handled;
+      },
+      child: child,
     );
   }
 }

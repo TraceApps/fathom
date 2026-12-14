@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/launch_options.dart';
 import '../widgets/interface_scale.dart';
 import 'preferences.dart';
 
@@ -54,6 +55,9 @@ final autoInterfaceScaleProvider =
 /// The interface size in effect: the one chosen in settings, else automatic.
 final interfaceScaleProvider = Provider<double>((ref) {
   if (!interfaceScaleSupported) return 1.0;
+  // A --scale launch wins for that run, without touching the setting.
+  final launch = launchOptions.scale;
+  if (launch != null) return launch;
   final chosen = ref.watch(preferencesProvider).asData?.value.interfaceScale ?? 0;
   if (chosen > 0) return chosen;
   return ref.watch(autoInterfaceScaleProvider);

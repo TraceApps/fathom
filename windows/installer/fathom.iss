@@ -59,6 +59,8 @@ Source: "{#ReleaseDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
+; The TV setup (remote interface, fullscreen) for a computer on a TV.
+Name: "{group}\{#AppName} TV Mode"; Filename: "{app}\{#AppExeName}"; Parameters: "--tv --fullscreen"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 

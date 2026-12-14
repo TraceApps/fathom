@@ -12,6 +12,7 @@ import '../api/mdblist_client.dart';
 import '../state/arr_providers.dart';
 import '../state/interface_scale.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../services/launch_options.dart';
 import '../services/shared_files.dart';
 import '../services/image_cache.dart';
 import '../services/tv_mode.dart';
@@ -777,7 +778,9 @@ class PreferencesScreen extends ConsumerWidget {
       SwitchListTile(
         secondary: const Icon(Icons.tv_rounded),
         title: Text(l.prefsForceTvMode),
-        subtitle: Text(l.prefsForceTvModeSub),
+        subtitle: Text(launchOptions.tv
+            ? l.prefsSetByLaunch('--tv')
+            : l.prefsForceTvModeSub),
         value: p.forceTvMode,
         onChanged: (v) => c.edit((x) => x.copyWith(forceTvMode: v)),
       ),
@@ -1698,7 +1701,9 @@ class _InterfaceSizeTile extends ConsumerWidget {
     return ListTile(
       leading: const Icon(Icons.zoom_in_rounded),
       title: Text(l.prefsInterfaceSize),
-      subtitle: Text(l.prefsInterfaceSizeSub),
+      subtitle: Text(launchOptions.scale == null
+          ? l.prefsInterfaceSizeSub
+          : l.prefsSetByLaunch('--scale=${percent(launchOptions.scale!)}')),
       trailing: AppDropdown<double>(
         value: _sizes.contains(chosen) ? chosen : 0.0,
         options: {

@@ -16,6 +16,7 @@ import 'package:window_manager/window_manager.dart';
 class PopoutController extends Notifier<bool> {
   Size? _prevSize;
   bool _wasMaximized = false;
+  bool _wasFullScreen = false;
 
   @override
   bool build() => false;
@@ -28,9 +29,8 @@ class PopoutController extends Notifier<bool> {
       // pop-out would stay full-screen. Drop those states first, then it can
       // shrink to the small floating size. Remember maximized so exit restores it.
       _wasMaximized = await windowManager.isMaximized();
-      if (await windowManager.isFullScreen()) {
-        await windowManager.setFullScreen(false);
-      }
+      _wasFullScreen = await windowManager.isFullScreen();
+      if (_wasFullScreen) await windowManager.setFullScreen(false);
       if (_wasMaximized) await windowManager.unmaximize();
       // Allow the window to shrink well below the app's normal minimum.
       await windowManager.setMinimumSize(const Size(240, 135));
@@ -50,7 +50,10 @@ class PopoutController extends Notifier<bool> {
       await windowManager.setMinimumSize(const Size(900, 620));
       // Put the window back the way it was: re-maximize if it had been, else
       // restore the exact pre-pop-out size.
-      if (_wasMaximized) {
+      // A fullscreen window (a --fullscreen launch) goes back to fullscreen.
+      if (_wasFullScreen) {
+        await windowManager.setFullScreen(true);
+      } else if (_wasMaximized) {
         await windowManager.maximize();
       } else {
         final prev = _prevSize;

@@ -22,6 +22,19 @@ bool get _isDesktop => isDesktopWindowFrame;
 /// the custom title bar and its inset while the video is edge-to-edge.
 final ValueNotifier<bool> desktopFullscreen = ValueNotifier<bool>(false);
 
+/// True when Fathom was opened with --fullscreen: the window stays fullscreen
+/// for the whole run, with no title bar, and leaving a video's fullscreen
+/// doesn't shrink it back to a window.
+bool keepWindowFullscreen = false;
+
+/// Leaves a video's fullscreen on the desktop, unless the window itself is
+/// meant to stay fullscreen for this run.
+Future<void> exitDesktopVideoFullscreen(
+    Future<void> Function() exitNative) async {
+  desktopFullscreen.value = false;
+  if (!keepWindowFullscreen) await exitNative();
+}
+
 /// Draws a seamless, transparent title bar (drag region + window buttons) over
 /// the content, Fladder-style: full-bleed art runs to the very top edge while
 /// app bars drop below the bar (we inject an equivalent top padding so their
@@ -43,7 +56,8 @@ class WindowFrame extends StatelessWidget {
       // only zero the top inset and drop the title bar sibling; we never rewrap
       // [child].
       builder: (context, fullscreen, _) {
-        final topInset = fullscreen ? 0.0 : _titleBarHeight;
+        final edgeToEdge = fullscreen || keepWindowFullscreen;
+        final topInset = edgeToEdge ? 0.0 : _titleBarHeight;
         return Stack(
           children: [
             // App content sees the top strip as a safe-area inset, so Scaffolds
@@ -56,7 +70,7 @@ class WindowFrame extends StatelessWidget {
               ),
               child: child,
             ),
-            if (!fullscreen)
+            if (!edgeToEdge)
               const Positioned(top: 0, left: 0, right: 0, child: _TitleBar()),
           ],
         );

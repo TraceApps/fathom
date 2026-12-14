@@ -59,7 +59,14 @@ Future<void> integrateAppImageDesktopEntry() async {
         'Icon=$appId\n'
         'Terminal=false\n'
         'Categories=AudioVideo;Video;Player;\n'
-        'StartupWMClass=$appId\n';
+        'StartupWMClass=$appId\n'
+        // Right-click the launcher for the TV setup (the remote interface,
+        // fullscreen), for a computer on a TV or Plasma Bigscreen.
+        'Actions=tv;\n'
+        '\n'
+        '[Desktop Action tv]\n'
+        'Name=TV Mode\n'
+        'Exec="$appImage" --tv --fullscreen\n';
 
     // Only rewrite when it changed, so caches aren't rebuilt on every launch.
     var changed = false;
