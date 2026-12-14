@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../l10n/l10n.dart';
 import '../models/arr.dart';
+import 'sign_in_wall.dart';
 
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
 
@@ -28,14 +29,16 @@ abstract class ArrClient {
 
   ArrClient(this.kind, String baseUrl, this.apiKey, {Dio? dio})
     : baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
-      _dio =
-          dio ??
+      _dio = guardSignInWall(
+        dio ??
           Dio(
             BaseOptions(
               connectTimeout: const Duration(seconds: 10),
               receiveTimeout: const Duration(seconds: 30),
             ),
-          );
+          ),
+        kind.appName,
+      );
 
   Options get _opts => Options(headers: {'X-Api-Key': apiKey});
 
@@ -595,6 +598,7 @@ String arrErrorMessage(ArrKind kind, DioException e) =>
 
 /// [arrErrorMessage] for any of the apps by name (Prowlarr too).
 String arrAppErrorMessage(String app, DioException e) {
+  if (isSignInWall(e)) return tr.errAppSignInWall(app);
   final code = e.response?.statusCode;
   if (code == 401) return tr.errAppRejectedKey(app);
   final data = e.response?.data;
@@ -1630,14 +1634,16 @@ class ProwlarrClient {
 
   ProwlarrClient(String baseUrl, this.apiKey, {Dio? dio})
     : baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
-      _dio =
-          dio ??
+      _dio = guardSignInWall(
+        dio ??
           Dio(
             BaseOptions(
               connectTimeout: const Duration(seconds: 10),
               receiveTimeout: const Duration(seconds: 30),
             ),
-          );
+          ),
+        'Prowlarr',
+      );
 
   static const appName = 'Prowlarr';
 

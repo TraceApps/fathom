@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../l10n/l10n.dart';
 import '../models/download_client.dart';
+import 'sign_in_wall.dart';
 import 'arr_client.dart' show ArrException;
 
 /// A download client behind Sonarr, Radarr and Lidarr, spoken to directly:
@@ -35,6 +36,7 @@ abstract class DownloadClient {
 
 /// What a client's refusal or silence means, in a sentence.
 String downloadErrorMessage(String app, DioException e) {
+  if (isSignInWall(e)) return tr.errAppSignInWall(app);
   switch (e.type) {
     case DioExceptionType.connectionError:
     case DioExceptionType.connectionTimeout:
@@ -77,14 +79,16 @@ class QbitClient extends DownloadClient {
 
   QbitClient(String baseUrl, this.username, this.password, {Dio? dio})
     : baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
-      _dio =
-          dio ??
+      _dio = guardSignInWall(
+        dio ??
           Dio(
             BaseOptions(
               connectTimeout: const Duration(seconds: 10),
               receiveTimeout: const Duration(seconds: 30),
             ),
-          );
+          ),
+        'qBittorrent',
+      );
 
   @override
   DownloadClientKind get kind => DownloadClientKind.qbittorrent;
@@ -350,14 +354,16 @@ class SabClient extends DownloadClient {
 
   SabClient(String baseUrl, this.apiKey, {Dio? dio})
     : baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
-      _dio =
-          dio ??
+      _dio = guardSignInWall(
+        dio ??
           Dio(
             BaseOptions(
               connectTimeout: const Duration(seconds: 10),
               receiveTimeout: const Duration(seconds: 30),
             ),
-          );
+          ),
+        'SABnzbd',
+      );
 
   @override
   DownloadClientKind get kind => DownloadClientKind.sabnzbd;
@@ -386,6 +392,9 @@ class SabClient extends DownloadClient {
       }
       return data;
     } on DioException catch (e) {
+      if (isSignInWall(e)) {
+        throw ArrException(tr.errAppSignInWall(appName), cause: e);
+      }
       final body = '${e.response?.data ?? ''}'.toLowerCase();
       if (e.response?.statusCode == 403 || body.contains('api key')) {
         throw ArrException(tr.errAppRejectedKey('SABnzbd'));

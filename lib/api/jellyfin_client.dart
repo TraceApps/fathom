@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../l10n/l10n.dart';
 import 'error_text.dart';
+import 'sign_in_wall.dart';
 import '../models/authentication_result.dart';
 import '../models/base_item.dart';
 import '../models/items_result.dart';
@@ -78,14 +79,16 @@ final Dio _dio;
     String? clientVersion,
     Dio? httpClient,
   }) : clientVersion = clientVersion ?? appVersion,
-       _dio =
-           httpClient ??
-           Dio(
-             BaseOptions(
-               connectTimeout: const Duration(seconds: 10),
-               receiveTimeout: const Duration(seconds: 20),
+       _dio = guardSignInWall(
+         httpClient ??
+             Dio(
+               BaseOptions(
+                 connectTimeout: const Duration(seconds: 10),
+                 receiveTimeout: const Duration(seconds: 20),
+               ),
              ),
-           ) {
+         null,
+       ) {
     // A request the server refused for its sign-in token: whoever keeps the
     // session is told, so the app can ask to sign in again instead of showing
     // "error (401)" on every row.
@@ -173,7 +176,7 @@ final Dio _dio;
   }
 
 String _friendlyDioError(DioException e, {bool connecting = false}) =>
-    dioErrorText(e, connecting: connecting);
+    isSignInWall(e) ? tr.errSignInWall : dioErrorText(e, connecting: connecting);
 
   /// Calls a route Jellyfin 12 documents, falling back to the per-user route
   /// older servers use.

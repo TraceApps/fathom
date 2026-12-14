@@ -107,6 +107,19 @@ This allowance is per device and gets cleared when you switch phones, reinstall 
 
 ## Manage
 
+### "A sign-in page answered instead of" an app
+
+A sign-in proxy, such as Authentik or Authelia, sits in front of that app and asked Fathom to log in. Fathom talks to Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, Seerr, qBittorrent and SABnzbd through their APIs, with the key or password you gave it, and can't get through a proxy's login page. Let the API through without the proxy's sign-in, and keep the app's web page behind it:
+
+- **Authentik**: in the app's proxy provider, add `^/api/.*` to **Unauthenticated Paths**. If the app has a URL base, put it in front (`^/sonarr/api/.*`). With **Forward auth (domain level)**, Authentik checks these against the whole address instead, such as `^https://sonarr\.example\.com/api/.*`.
+- **Authelia**, and other proxies: a rule that lets the app's `/api/` paths past the sign-in (in Authelia, a `bypass` access-control rule for those paths).
+
+The API stays protected: it still needs the app's own key. Leave the app's `/MediaCover/` paths behind the sign-in, because Sonarr and Radarr serve their posters there without one. Fathom loads most posters from their online sources instead; only some Lidarr artist pictures come from there.
+
+Jellyfin is different: its apps, Fathom included, can't sign in through a proxy like this at all, so Jellyfin itself has to be reachable without it. Fathom says so when it meets one in front of Jellyfin.
+
+Some proxies refuse the request instead of showing a sign-in page. Fathom then says the app rejected the API key, or that you're signed out of Jellyfin, even with the right one: the same fix applies.
+
 ### qBittorrent refuses the sign-in
 
 Check the username and password first; they're the ones for qBittorrent's Web UI. If they're right, qBittorrent may be refusing the address Fathom used: it checks that the address matches its own, which fails behind a reverse proxy or when Docker maps its port to another number. Turn off **Enable Host header validation** in qBittorrent's **Options → WebUI**, or reach it at the address and port it expects. After too many failed sign-ins in a row, qBittorrent also blocks the device for a while (an hour, by default); wait, then try again. Fathom tries a refused sign-in only once until you change the username or password, so it doesn't run into that block on its own.
