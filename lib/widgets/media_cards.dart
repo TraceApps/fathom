@@ -819,7 +819,11 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                       fit: StackFit.expand,
                       children: [
                         MediaImage(
-                            item: item, landscape: true, preferThumb: true),
+                          item: item,
+                          landscape: true,
+                          preferThumb: true,
+                          showArt: true,
+                        ),
                         if (item.progress > 0)
                         Align(
                           alignment: Alignment.bottomCenter,
