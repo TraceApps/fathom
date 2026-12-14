@@ -45,4 +45,43 @@ void main() {
     final p = MediaImage(item: ep, landscape: true, preferThumb: true).pick();
     expect((p!.type, p.tag), ('Primary', 'ep'));
   });
+
+  group('Continue Watching uses the show\'s art for an episode', () {
+    BaseItemDto episode(Map<String, dynamic> parent) => BaseItemDto.fromJson({
+      'Id': 'e1', 'Name': 'Pilot', 'Type': 'Episode', 'SeriesId': 's1',
+      'ImageTags': {'Primary': 'ep'},
+      ...parent,
+    });
+
+    test('its Thumb first', () {
+      final ep = episode({
+        'ParentThumbItemId': 's1', 'ParentThumbImageTag': 'st',
+        'ParentBackdropItemId': 's1', 'ParentBackdropImageTags': ['sb'],
+      });
+      final p = MediaImage(item: ep, landscape: true, showArt: true).pick();
+      expect((p!.itemId, p.type, p.tag), ('s1', 'Thumb', 'st'));
+    });
+
+    test('then its Backdrop', () {
+      final ep = episode({
+        'ParentBackdropItemId': 's1', 'ParentBackdropImageTags': ['sb'],
+      });
+      final p = MediaImage(item: ep, landscape: true, showArt: true).pick();
+      expect((p!.itemId, p.type, p.tag), ('s1', 'Backdrop', 'sb'));
+    });
+
+    test('and the episode\'s still when the show has neither', () {
+      final p = MediaImage(item: episode({}), landscape: true, showArt: true)
+          .pick();
+      expect((p!.itemId, p.type, p.tag), ('e1', 'Primary', 'ep'));
+    });
+
+    test('nowhere else', () {
+      final ep = episode({
+        'ParentThumbItemId': 's1', 'ParentThumbImageTag': 'st',
+      });
+      final p = MediaImage(item: ep, landscape: true, preferThumb: true).pick();
+      expect((p!.itemId, p.type), ('e1', 'Primary'));
+    });
+  });
 }

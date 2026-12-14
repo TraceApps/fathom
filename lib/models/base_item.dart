@@ -181,6 +181,12 @@ class BaseItemDto {
   final String? parentLogoImageTag; // series logo, present on episodes
   final String? episodeTitle; // Live TV program's episode/subtitle
   final String? seriesPrimaryImageTag; // series poster, present on episodes
+  /// On an episode: the show's own landscape art (its Thumb, and its first
+  /// Backdrop), with the id of the item each belongs to.
+  final String? parentThumbItemId;
+  final String? parentThumbImageTag;
+  final String? parentBackdropItemId;
+  final String? parentBackdropImageTag;
   final TrickplayInfo? trickplayInfo; // best-resolution scrub-preview geometry
   final int? trickplayWidth; // resolution key for the trickplay tile URL
   final String? tmdbId; // TMDB id from ProviderIds, for external ratings
@@ -240,6 +246,10 @@ class BaseItemDto {
     this.parentLogoImageTag,
     this.episodeTitle,
     this.seriesPrimaryImageTag,
+    this.parentThumbItemId,
+    this.parentThumbImageTag,
+    this.parentBackdropItemId,
+    this.parentBackdropImageTag,
     this.trickplayInfo,
     this.trickplayWidth,
     this.tmdbId,
@@ -389,6 +399,11 @@ class BaseItemDto {
       parentLogoImageTag: json['ParentLogoImageTag'] as String?,
       episodeTitle: json['EpisodeTitle'] as String?,
       seriesPrimaryImageTag: json['SeriesPrimaryImageTag'] as String?,
+      parentThumbItemId: json['ParentThumbItemId'] as String?,
+      parentThumbImageTag: json['ParentThumbImageTag'] as String?,
+      parentBackdropItemId: json['ParentBackdropItemId'] as String?,
+      parentBackdropImageTag:
+          (json['ParentBackdropImageTags'] as List?)?.firstOrNull as String?,
       trickplayInfo: trickplay?.$1,
       trickplayWidth: trickplay?.$2,
       tmdbId: (json['ProviderIds'] as Map?)?['Tmdb']?.toString(),

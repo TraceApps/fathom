@@ -23,6 +23,12 @@ class MediaImage extends ConsumerWidget {
   /// is made to sit behind text, and some are mostly empty (a white field
   /// with the art at one side), which reads as a broken card when cropped.
   final bool preferThumb;
+
+  /// For an episode on a landscape card: its show's art (the show's Thumb,
+  /// then its Backdrop) before the episode's own still, as Jellyfin's apps
+  /// do on Continue Watching. A show reads at a glance in a row where every
+  /// card is a different one, and a still can give away what happens.
+  final bool showArt;
   /// The icon when there's no picture. Unset, it follows the item's kind (a
   /// person, music, a show, a playlist), so a song isn't shown as a film.
   final IconData? placeholderIcon;
@@ -50,6 +56,7 @@ class MediaImage extends ConsumerWidget {
     required this.item,
     this.landscape = false,
     this.preferThumb = false,
+    this.showArt = false,
     this.placeholderIcon,
     this.placeholder,
     this.maxWidth,
@@ -66,6 +73,20 @@ class MediaImage extends ConsumerWidget {
       // episode whose tag we didn't capture still loads it online (a missing
       // image just 404s to the placeholder).
       if (item.isEpisode) {
+        if (showArt) {
+          final thumb = item.parentThumbItemId;
+          if (thumb != null && item.parentThumbImageTag != null) {
+            return (itemId: thumb, type: 'Thumb', tag: item.parentThumbImageTag);
+          }
+          final backdrop = item.parentBackdropItemId;
+          if (backdrop != null && item.parentBackdropImageTag != null) {
+            return (
+              itemId: backdrop,
+              type: 'Backdrop',
+              tag: item.parentBackdropImageTag
+            );
+          }
+        }
         return (itemId: item.id, type: 'Primary', tag: item.primaryImageTag);
       }
       if (preferThumb && item.thumbImageTag != null) {
