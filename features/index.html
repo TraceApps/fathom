@@ -685,6 +685,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Android TV">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#launch-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Launch options
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1040,6 +1057,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Android TV">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#launch-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Launch options
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1135,6 +1169,7 @@
 <li><strong>Watchlist</strong>: movies and shows you mean to watch, newest first. It takes movies and shows only: on an episode, the button reads <strong>Add Show to Watchlist</strong> and puts the show on. A title stays until you take it off, even after you've watched it. The <a href="#your-library">Movie Night Wheel</a> starts from it. It's kept on your server as a playlist named "Fathom Watchlist", so it follows you to every device you sign in on. A Jellyfin playlist can't hold a show as itself, so a show is kept as one of its episodes, and the Watchlist shows it as the show. Jellyfin's web app shows it as a playlist: don't rename or delete it there, or Fathom starts a new, empty Watchlist.</li>
 <li><strong>Playlists</strong>: your Jellyfin playlists, in the order you set (drag to reorder, or <strong>Move Up</strong> and <strong>Move Down</strong> on a TV). One can mix movies, episodes and songs. Create one on the <strong>Playlists</strong> page or with <strong>Add to Playlist</strong> in any title's context menu; <strong>Rename Playlist</strong> and <strong>Delete Playlist</strong> are under <strong>⋮</strong> on its page. Jellyfin lists a Playlists folder among your libraries; Fathom leaves it out of <strong>Libraries</strong>, since <strong>Playlists</strong> has a place of its own, and any playlist, wherever you find it (search, Favorites), opens as its list of items. <strong>Play</strong> starts at the top and goes through the list, <strong>Shuffle</strong> plays it in a random order, and tapping an item plays on from there. Movies and episodes follow one another in the player, where <strong>Previous</strong>, <strong>Next</strong> and the Up Next prompt step through the playlist, not the show; turn off <strong>Autoplay Next</strong> (<strong>Settings → Player</strong>) to stop after each. Songs play as a music queue. A list that mixes them plays in its own order all the same: the music player takes the songs, and the video player opens for the movie or episode after them (while Fathom is on screen; music playing in the background doesn't start a video by itself). An item added twice shows, and plays, twice, and each copy can be moved or removed by itself.</li>
 <li><strong>Continue Watching that follows what you watch</strong>: one card per show, whether you stopped part-way through an episode or finished one and the next is waiting, ordered by what you actually watched most recently. A half-watched episode you abandoned long ago gives way to where you really are in the show, and a new episode of a show you were caught up on goes near the front the day it arrives.</li>
+<li><strong>Continue Watching cards</strong> show the show's own art for an episode, so a row of shows reads at a glance. The round play button on a card plays (resuming where you stopped); the rest of the card opens its details. On a TV, Select on a card plays it.</li>
 <li><strong>Tidy up Continue Watching</strong>: <strong>Remove from Continue Watching</strong> in a card's context menu takes that show or film off the row until you watch it again. If it had a resume point, that is cleared on the server too, so Jellyfin's other apps agree. Nothing is marked watched.</li>
 <li><strong>Home banner</strong>: the banner at the top of Home mixes a few things you are in the middle of with what was added recently. Pick its style (<strong>Carousel</strong>, <strong>Detailed</strong>, or <strong>Hidden</strong>) with <strong>Home Banner</strong> under <strong>Settings → Home</strong>.</li>
 <li><strong>What's downloading and what's coming</strong>: with <a href="#sonarr-radarr-and-lidarr">Sonarr, Radarr or Lidarr</a> connected, Home gains two rows, <strong>Downloading Now</strong> and <strong>Coming This Week</strong>.</li>
@@ -1208,8 +1243,33 @@
 <li><strong>Typing</strong>: every text field, including the ones in <strong>Administration</strong> and <strong>Profile</strong>, opens the on-screen TV keyboard on Select. Its <strong>→</strong> key finishes: on the server address it connects, and on the password it signs in. A keyboard connected to the TV (Bluetooth or USB) types straight into it, and its Enter finishes too. The keyboard key beside the microphone switches to the TV's own keyboard for that field, which is the one a phone's remote app types into.</li>
 <li><strong>Reordering</strong>: in <strong>Home Layout</strong>, <strong>Navigation</strong>, a playlist, and <strong>Customize Discover</strong>, each row has <strong>Move Up</strong> and <strong>Move Down</strong>, since a remote can't drag.</li>
 <li><strong>Left to a phone or a computer</strong>: picking several titles at once (<strong>Select</strong>), and the long-press menus on posters.</li>
-<li><strong>A TV that isn't an Android TV</strong> (a computer on the TV, an HTPC): <strong>Force TV Mode</strong> under <strong>Settings → Appearance</strong> gives it this remote interface, after a restart.</li>
+<li><strong>A TV that isn't an Android TV</strong> (a computer on the TV, an HTPC, Plasma Bigscreen): open Fathom in <strong>TV Mode</strong>. On Linux, right-click Fathom in the app menu and choose <strong>TV Mode</strong>; on Windows, pick <strong>Fathom TV Mode</strong> in the Start menu. It opens fullscreen with this remote interface, driven by the arrow keys, Enter, and Esc, or a remote that sends them. To use the remote interface every time, turn on <strong>Force TV Mode</strong> under <strong>Settings → Appearance</strong> (after a restart).</li>
 </ul>
+<h3 id="launch-options">Launch options<a class="headerlink" href="#launch-options" title="Permanent link">&para;</a></h3>
+<p>On Linux and Windows, Fathom takes these options, for a shortcut or launcher entry of your own. They last for that launch and leave your settings as they are.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--tv</code></td>
+<td>The remote interface.</td>
+</tr>
+<tr>
+<td><code>--fullscreen</code></td>
+<td>Opens fullscreen, and stays fullscreen after a video.</td>
+</tr>
+<tr>
+<td><code>--scale=150</code></td>
+<td><strong>Interface Size</strong> for this launch, from 75 to 200 percent.</td>
+</tr>
+</tbody>
+</table>
+<p>For example, a TV shortcut at twice the size: <code>Fathom-x86_64.AppImage --tv --fullscreen --scale=200</code> on Linux, or <code>fathom.exe --tv --fullscreen --scale=200</code> on Windows (installed in <code>%LOCALAPPDATA%\Programs\Fathom</code>). While one is in use, its setting says so.</p>
 <h2 id="requests-ratings-and-watch-together">Requests, ratings, and watch together<a class="headerlink" href="#requests-ratings-and-watch-together" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Seerr (optional)</strong>: browse and request titles in the <strong>Discover</strong> section (long-press or right-click a poster for <strong>Details</strong> or <strong>Request</strong>), then approve, decline, or manage requests without leaving the page, with download progress shown right on the detail view. When <strong>Search</strong> finds nothing on your server for a movie or show, it offers <strong>Search in Discover</strong>, which opens Discover's Search with the same words, ready to request. With <a href="#sonarr-radarr-and-lidarr">Sonarr or Radarr</a> connected too, the requests waiting for you are also listed in <strong>Manage &gt; Activity</strong>, and a requested title opens straight in the app that's downloading it. <strong>Customize Discover</strong> reorders or hides its rows, and <strong>Add Slider</strong> adds a row of your own by movie genre, TV genre, or keyword. Set it up in <a href="../setup/#seerr-requests">First-run setup</a>.</li>
@@ -1347,7 +1407,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 12, 2026 08:15:02 UTC">December 12, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 14, 2026 18:49:38 UTC">December 14, 2026</span>
   </span>
 
     
