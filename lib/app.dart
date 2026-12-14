@@ -35,6 +35,7 @@ import 'theme/app_theme.dart';
 import 'widgets/app_snack.dart';
 import 'widgets/interface_scale.dart';
 import 'widgets/popout_video.dart';
+import 'widgets/tv_focus.dart' show TvEscapeGoesBack;
 import 'widgets/window_frame.dart';
 
 /// Lets a mouse and trackpad drag-scroll, not just touch. Without this, the
@@ -322,6 +323,9 @@ class _FathomAppState extends ConsumerState<FathomApp> with WindowListener {
         scale: ref.watch(interfaceScaleProvider),
         child: Shortcuts(
         shortcuts: tvActivation,
+        child: TvEscapeGoesBack(
+        enabled: isTvDevice && !Platform.isAndroid,
+        back: router.routerDelegate.popRoute,
         child: Consumer(
         builder: (context, ref, _) {
           final poppedOut = ref.watch(popoutProvider);
@@ -352,6 +356,7 @@ class _FathomAppState extends ConsumerState<FathomApp> with WindowListener {
             ],
           );
         },
+        ),
         ),
         ),
         );

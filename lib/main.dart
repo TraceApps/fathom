@@ -15,9 +15,11 @@ import 'package:audio_service/audio_service.dart';
 
 import 'app.dart';
 import 'services/secure_http.dart';
+import 'services/launch_options.dart';
 import 'services/tv_mode.dart';
 import 'state/retry.dart';
 import 'widgets/tv_focus.dart' show tvPassInertRows;
+import 'widgets/window_frame.dart' show keepWindowFullscreen;
 import 'services/app_installer.dart';
 import 'services/desktop_integration.dart';
 import 'services/diagnostics.dart';
@@ -27,8 +29,11 @@ import 'state/audio_handler.dart';
 import 'state/interface_scale.dart';
 import 'state/providers.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Desktop shortcuts can open Fathom a set way (--tv, --fullscreen,
+  // --scale=150). This launch only; settings stay as they are.
+  launchOptions = LaunchOptions.parse(args);
   // Initialize libmpv-backed playback before the UI starts.
   MediaKit.ensureInitialized();
 
@@ -49,6 +54,7 @@ Future<void> main() async {
   // Honor a manual "Force TV mode" preference (HTPC / desktop-on-a-TV) when
   // the platform didn't report a television.
   await applyForcedTvMode();
+  if (launchOptions.tv) isTvDevice = true;
   // A TV is driven by its remote, never by touch: show where the remote is
   // on every row and control. Left to itself, Flutter can stay in touch
   // mode on a TV and hide the focus tint of list rows (Settings, menus).
@@ -110,7 +116,9 @@ Future<void> main() async {
       titleBarStyle:
           Platform.isLinux ? TitleBarStyle.normal : TitleBarStyle.hidden,
     );
+    if (launchOptions.fullscreen) keepWindowFullscreen = true;
     await windowManager.waitUntilReadyToShow(options, () async {
+      if (launchOptions.fullscreen) await windowManager.setFullScreen(true);
       await windowManager.show();
       await windowManager.focus();
     });

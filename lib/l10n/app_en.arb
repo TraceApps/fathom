@@ -1066,6 +1066,16 @@
   "@prefsForceTvMode": {
     "description": "Toggle title: force the 10-foot D-pad interface."
   },
+  "prefsSetByLaunch": "Set by {option} for this launch. Your choice here applies when Fathom opens without it.",
+  "@prefsSetByLaunch": {
+    "description": "Subtitle of Interface Size or Force TV Mode when a desktop shortcut started Fathom with --scale or --tv, which wins for that run. {option} is the literal command-line option, kept as is.",
+    "placeholders": {
+      "option": {
+        "type": "String",
+        "example": "--scale=150"
+      }
+    }
+  },
   "prefsForceTvModeSub": "Use the 10-foot remote interface even if this device isn't a television. Applies after restarting the app.",
   "@prefsForceTvModeSub": {
     "description": "Force TV mode toggle subtitle."

@@ -511,9 +511,14 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
             overlays: SystemUiOverlay.values);
         await SystemChrome.setPreferredOrientations(const []);
       } else {
-        if (isDesktopWindowFrame) desktopFullscreen.value = false;
-        await const MethodChannel('com.alexmercerind/media_kit_video')
+        Future<void> exitNative() => const MethodChannel(
+                'com.alexmercerind/media_kit_video')
             .invokeMethod('Utils.ExitNativeFullscreen');
+        if (isDesktopWindowFrame) {
+          await exitDesktopVideoFullscreen(exitNative);
+        } else {
+          await exitNative();
+        }
       }
     } catch (_) {}
   }
@@ -1514,7 +1519,13 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
       const SingleActivator(LogicalKeyboardKey.mediaPlayPause):
           _player.playOrPause,
       const SingleActivator(LogicalKeyboardKey.escape): () {
-        if (isFullscreen(context)) toggleFullscreen(context);
+        if (isFullscreen(context)) {
+          toggleFullscreen(context);
+        } else if (isTvDevice) {
+          // The TV interface on a computer: Esc is the remote's Back, which
+          // leaves the player (Android TV's Back never reaches here).
+          Navigator.of(context).maybePop();
+        }
       },
       // Theater mode, like YouTube's 'T'. Non-fullscreen only, matching both
       // YouTube and where the control-bar button is shown.

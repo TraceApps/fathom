@@ -2053,8 +2053,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             ? () async {
                                 Diagnostics.instance
                                     .add('player', 'desktopFullscreen -> false');
-                                desktopFullscreen.value = false;
-                                await defaultExitNativeFullscreen();
+                                await exitDesktopVideoFullscreen(
+                                    defaultExitNativeFullscreen);
                               }
                             : defaultExitNativeFullscreen,
                         // Controls live inside Video so fullscreen lookups
@@ -2366,7 +2366,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       const SingleActivator(LogicalKeyboardKey.mediaPlayPause):
           _player.playOrPause,
       const SingleActivator(LogicalKeyboardKey.escape): () {
-        if (isFullscreen(context)) toggleFullscreen(context);
+        if (isFullscreen(context)) {
+          toggleFullscreen(context);
+        } else if (isTvDevice) {
+          // The TV interface on a computer: Esc is the remote's Back, which
+          // leaves the player (Android TV's Back never reaches here).
+          Navigator.of(context).maybePop();
+        }
       },
       // Customisable bindings.
       a('playPause'): _player.playOrPause,

@@ -98,7 +98,19 @@ Fathom on Android TV is driven with the remote alone.
 - **Typing**: every text field, including the ones in **Administration** and **Profile**, opens the on-screen TV keyboard on Select. Its **→** key finishes: on the server address it connects, and on the password it signs in. A keyboard connected to the TV (Bluetooth or USB) types straight into it, and its Enter finishes too. The keyboard key beside the microphone switches to the TV's own keyboard for that field, which is the one a phone's remote app types into.
 - **Reordering**: in **Home Layout**, **Navigation**, a playlist, and **Customize Discover**, each row has **Move Up** and **Move Down**, since a remote can't drag.
 - **Left to a phone or a computer**: picking several titles at once (**Select**), and the long-press menus on posters.
-- **A TV that isn't an Android TV** (a computer on the TV, an HTPC): **Force TV Mode** under **Settings → Appearance** gives it this remote interface, after a restart.
+- **A TV that isn't an Android TV** (a computer on the TV, an HTPC, Plasma Bigscreen): open Fathom in **TV Mode**. On Linux, right-click Fathom in the app menu and choose **TV Mode**; on Windows, pick **Fathom TV Mode** in the Start menu. It opens fullscreen with this remote interface, driven by the arrow keys, Enter, and Esc, or a remote that sends them. To use the remote interface every time, turn on **Force TV Mode** under **Settings → Appearance** (after a restart).
+
+### Launch options
+
+On Linux and Windows, Fathom takes these options, for a shortcut or launcher entry of your own. They last for that launch and leave your settings as they are.
+
+| Option | What it does |
+|---|---|
+| `--tv` | The remote interface. |
+| `--fullscreen` | Opens fullscreen, and stays fullscreen after a video. |
+| `--scale=150` | **Interface Size** for this launch, from 75 to 200 percent. |
+
+For example, a TV shortcut at twice the size: `Fathom-x86_64.AppImage --tv --fullscreen --scale=200` on Linux, or `fathom.exe --tv --fullscreen --scale=200` on Windows (installed in `%LOCALAPPDATA%\Programs\Fathom`). While one is in use, its setting says so.
 
 ## Requests, ratings, and watch together
 

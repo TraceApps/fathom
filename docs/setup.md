@@ -67,7 +67,7 @@ Detail pages show the community score from your server, and Rotten Tomatoes and 
 ## Make it yours
 
 - **Themes**: **Auto** (follows your system), **Light**, or **Dark**, with **AMOLED Black** and a custom accent color.
-- **Interface Size** (Linux and Windows): make everything bigger or smaller. **Automatic** follows your display, and on Linux it also sizes up on a dense screen, such as a 4K monitor, when your desktop's scaling is left at 100%.
+- **Interface Size** (Linux and Windows): make everything bigger or smaller. **Automatic** follows your display, and on Linux it also sizes up on a dense screen, such as a 4K monitor, when your desktop's scaling is left at 100%. A shortcut can also set it for one launch, with a [launch option](features.md#launch-options).
 - **Home**: rearrange the rows to taste.
 - **Player**: **Video Fit**, **Default Speed**, and a **Control Bar** you can style (**Glass**, **Dark Glass**, or **No Glass**). On Linux and Windows, **Keyboard Shortcuts** in **Settings** remaps the player's keys.
 - **Search your settings**: the Settings screen has its own search, so you do not have to hunt for an option.
