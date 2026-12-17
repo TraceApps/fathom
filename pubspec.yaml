@@ -18,7 +18,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # of the product and file versions while build-number is used as the build suffix.
 # Versioning follows the TraceApps strict-semver conventions: PATCH for fixes,
 # MINOR for new features, MAJOR for breaking changes.
-version: 1.0.0+23
+version: 1.0.1+24
 
 environment:
   sdk: ^3.12.2

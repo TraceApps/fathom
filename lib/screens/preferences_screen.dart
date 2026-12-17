@@ -772,7 +772,8 @@ class PreferencesScreen extends ConsumerWidget {
         value: p.amoled,
         onChanged: (v) => c.edit((x) => x.copyWith(amoled: v)),
       ),
-      if (interfaceScaleSupported && !isTvDevice) const _InterfaceSizeTile(),
+      // Also in TV mode: a computer on a TV is where a bigger interface helps.
+      if (interfaceScaleSupported) const _InterfaceSizeTile(),
       SwitchListTile(
         secondary: const Icon(Icons.tv_rounded),
         title: Text(l.prefsForceTvMode),

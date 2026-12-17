@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../l10n/l10n.dart';
 import '../models/arr.dart';
+import 'sign_in_wall.dart';
 import 'arr_client.dart' show ArrException, arrAppErrorMessage;
 
 // Bazarr, the subtitles app beside Sonarr and Radarr: what's missing, a
@@ -269,14 +270,16 @@ class BazarrClient {
 
   BazarrClient(String baseUrl, this.apiKey, {Dio? dio})
     : baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
-      _dio =
-          dio ??
+      _dio = guardSignInWall(
+        dio ??
           Dio(
             BaseOptions(
               connectTimeout: const Duration(seconds: 10),
               receiveTimeout: const Duration(seconds: 30),
             ),
-          );
+          ),
+        'Bazarr',
+      );
 
   Future<dynamic> _send(
     String method,

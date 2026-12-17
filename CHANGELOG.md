@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.1
+
+A fix-up release for 1.0: Android TV's remote moves one card per press again, the play button on Continue Watching plays, the Home banner stays readable over bright pictures, TV mode on a computer keeps the computer's name, and Fathom says plainly when a sign-in proxy is in the way.
+
+### Changed
+
+- **Continue Watching and playlist rows use a title's Thumb art.** When a movie or show has landscape Thumb art in Jellyfin, those rows show it before the backdrop, as Jellyfin's own apps do.
+- **A clear message when a sign-in proxy answers.** With Authentik, Authelia or a similar proxy in front of Jellyfin or a Manage app (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, Seerr, qBittorrent, SABnzbd), Fathom showed "Something went wrong" or "error (302)". It now says a sign-in page answered and how to let the app through, and **Troubleshooting** has the Authentik and Authelia settings.
+
+### Fixed
+
+- **Android TV: one press moves along a row.** Cards had a hidden second stop, so every card took two presses of the remote to pass.
+- **The keyboard on a computer reaches every card**, library and extras cards included, and a card's menu button shows while the card is focused.
+- **The play button on Continue Watching plays.** It looked like Play but opened the title's page. It now resumes where you stopped, and the rest of the card still opens the page.
+- **The Home banner stays readable over a bright picture.** The shade behind the title and description now follows how bright the backdrop is, so white words no longer fade into a light still.
+- **TV mode on a computer.** With **Force TV Mode** on, a computer showed up as "Android TV" in Jellyfin's device list and in About, and **Interface Size** was hidden. It keeps its own name now, and Interface Size stays in Settings and its search.
+
+### Security
+
+- No security fixes in this release. No open advisories against Fathom's 179 Dart packages (checked against the OSV database on 2026-12-17), no open Dependabot alerts, and the Windows build's ffmpeg (9.1) is current.
+
 ## 1.0.0
 
 Fathom 1.0. The big new part is **Manage**: Sonarr, Radarr and Lidarr, with Prowlarr, Bazarr, qBittorrent and SABnzbd beside them, run from inside Fathom on every platform, Android TV included. Android TV is finished and no longer experimental, downloads carry on in the background on Android and show how far along they are everywhere, Boost Dialogue makes speech easier to hear, and the whole app had a design pass so it looks and works the same on every screen.
