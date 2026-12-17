@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 const double _titleBarHeight = 34;
@@ -75,6 +76,46 @@ class WindowFrame extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Clips the whole app to the rounded top corners of the window border GTK
+/// draws, which would otherwise stick out past the curve. The Linux runner sends
+/// the radius whenever the window's state changes (0 while maximized, tiled or
+/// fullscreen). No-op off Linux.
+class WindowCorners extends StatefulWidget {
+  final Widget child;
+  const WindowCorners({super.key, required this.child});
+
+  @override
+  State<WindowCorners> createState() => _WindowCornersState();
+}
+
+class _WindowCornersState extends State<WindowCorners> {
+  static const _display = MethodChannel('app.fathom.player/display');
+
+  double _radius = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (kIsWeb || !Platform.isLinux) return;
+    _display.setMethodCallHandler((call) async {
+      if (call.method == 'cornerRadius' && mounted) {
+        setState(() => _radius = (call.arguments as int).toDouble());
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (kIsWeb || !Platform.isLinux) return widget.child;
+    // Always the same tree, square or not: rewrapping the child would remount
+    // the app and stop playback (see [WindowFrame]).
+    return ClipRRect(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(_radius)),
+      child: widget.child,
     );
   }
 }

@@ -318,9 +318,10 @@ class _FathomAppState extends ConsumerState<FathomApp> with WindowListener {
           const SingleActivator(LogicalKeyboardKey.gameButtonA):
               const ActivateIntent(),
         };
+        return WindowCorners(
         // Interface Size: everything below, dialogs and menus included, drawn
         // at the chosen (or automatic) size. A no-op at 100% and off desktop.
-        return InterfaceScale(
+        child: InterfaceScale(
         scale: ref.watch(interfaceScaleProvider),
         child: Shortcuts(
         shortcuts: tvActivation,
@@ -364,6 +365,7 @@ class _FathomAppState extends ConsumerState<FathomApp> with WindowListener {
             ],
           );
         },
+        ),
         ),
         ),
         ),

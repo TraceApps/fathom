@@ -69,6 +69,10 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
+  // The app paints its own solid base from here on. Transparent, so the corners
+  // the Dart side clips off show the desktop.
+  const GdkRGBA transparent = {0, 0, 0, 0};
+  fl_view_set_background_color(view, &transparent);
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
@@ -139,6 +143,31 @@ static void display_method_call(FlMethodChannel* channel, FlMethodCall* call,
   fl_method_call_respond(call, response, nullptr);
 }
 
+// The radius the GTK theme gives the window border's corners right now: 0 while
+// maximized, tiled or fullscreen. GTK rounds only the border it draws, not the
+// Flutter view inside it, so the Dart side clips the app to this.
+static int window_corner_radius(GtkWidget* window) {
+  g_autoptr(GtkWidgetPath) path = gtk_widget_path_new();
+  gtk_widget_path_append_for_widget(path, window);
+  gtk_widget_path_append_type(path, GTK_TYPE_WINDOW);
+  gtk_widget_path_iter_set_object_name(path, -1, "decoration");
+  g_autoptr(GtkStyleContext) style = gtk_style_context_new();
+  gtk_style_context_set_screen(style, gtk_widget_get_screen(window));
+  gtk_style_context_set_path(style, path);
+  int radius = 0;
+  gtk_style_context_get(style, GTK_STATE_FLAG_NORMAL,
+                        GTK_STYLE_PROPERTY_BORDER_RADIUS, &radius, nullptr);
+  return radius;
+}
+
+static gboolean on_window_state(GtkWidget* window, GdkEventWindowState* event,
+                                gpointer user_data) {
+  g_autoptr(FlValue) radius = fl_value_new_int(window_corner_radius(window));
+  fl_method_channel_invoke_method(FL_METHOD_CHANNEL(user_data), "cornerRadius",
+                                  radius, nullptr, nullptr, nullptr);
+  return FALSE;
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   // Snapshot the terminal now, before libmpv (created later, from Dart) puts it
@@ -182,8 +211,8 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  // Background defaults to black, override it here if necessary, e.g. #00000000
-  // for transparent.
+  // Solid until the first frame (see first_frame_cb): the window is shown
+  // before the app has drawn anything.
   gdk_rgba_parse(&background_color, "#000000");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
@@ -203,6 +232,10 @@ static void my_application_activate(GApplication* application) {
       "app.fathom.player/display", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(
       self->display_channel, display_method_call, view, nullptr);
+  // After GTK's own handler, which updates the style classes the radius is
+  // looked up with.
+  g_signal_connect_after(window, "window-state-event",
+                         G_CALLBACK(on_window_state), self->display_channel);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
