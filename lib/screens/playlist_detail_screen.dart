@@ -454,7 +454,8 @@ class PlaylistDetailScreen extends ConsumerWidget {
                             height: 40,
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(6),
-                              child: MediaImage(item: item, landscape: true),
+                              child: MediaImage(
+                                  item: item, landscape: true, preferThumb: true),
                             ),
                           ),
                         ],

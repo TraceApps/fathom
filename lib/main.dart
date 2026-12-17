@@ -66,7 +66,9 @@ Future<void> main() async {
   try {
     JellyfinClient.appVersion = (await PackageInfo.fromPlatform()).version;
   } catch (_) {}
-  JellyfinClient.deviceName = isTvDevice
+  // The device, not the interface: Force TV Mode on a computer is still that
+  // computer in the server's list of devices.
+  JellyfinClient.deviceName = isTelevision
       ? 'Android TV'
       : Platform.isAndroid
           ? 'Android'

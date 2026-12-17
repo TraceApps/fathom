@@ -9,6 +9,7 @@ import 'arr_client.dart';
 import 'jellyfin_client.dart';
 import 'mdblist_client.dart';
 import 'seerr_client.dart';
+import 'sign_in_wall.dart';
 
 /// What to tell a person about a failure, whatever was thrown.
 ///
@@ -60,6 +61,9 @@ String? _written(Object? e) => switch (e) {
 /// with an address someone typed, where "not found" means "no server here".
 String dioErrorText(DioException e, {bool connecting = false}) {
   final l = tr;
+  if (e.error case SignInWall(:final app)) {
+    return app == null ? l.errSignInWall : l.errAppSignInWall(app);
+  }
   switch (e.type) {
     case DioExceptionType.connectionTimeout:
     case DioExceptionType.sendTimeout:

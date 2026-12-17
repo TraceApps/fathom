@@ -8,6 +8,7 @@ import '../models/seerr_person.dart';
 import '../models/seerr_request.dart';
 import '../models/seerr_options.dart';
 import '../models/seerr_result.dart';
+import 'sign_in_wall.dart';
 
 class SeerrException implements Exception {
   final String message;
@@ -58,7 +59,10 @@ Future<String> _seerrCookieLogin(
   String path,
   Map<String, dynamic> data,
 ) async {
-  final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 12)));
+  final dio = guardSignInWall(
+    Dio(BaseOptions(connectTimeout: const Duration(seconds: 12))),
+    'Seerr',
+  );
   try {
     final res = await dio.post('$baseUrl$path', data: data);
     final setCookies = res.headers['set-cookie'] ?? const [];
@@ -68,6 +72,7 @@ Future<String> _seerrCookieLogin(
     }
     throw SeerrException(tr.errSeerrNoCookie);
   } on DioException catch (e) {
+    if (isSignInWall(e)) throw SeerrException(tr.errAppSignInWall('Seerr'));
     final code = e.response?.statusCode;
     if (code == 401 || code == 403) {
       throw SeerrException(tr.errWrongPassword);
@@ -90,14 +95,16 @@ class SeerrClient {
   final Dio _dio;
 
   SeerrClient(this.baseUrl, this.apiKey, {this.cookie, Dio? dio})
-    : _dio =
-          dio ??
-              Dio(
-                BaseOptions(
-                  connectTimeout: const Duration(seconds: 10),
-                  receiveTimeout: const Duration(seconds: 30),
-                ),
-              );
+    : _dio = guardSignInWall(
+        dio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 10),
+                receiveTimeout: const Duration(seconds: 30),
+              ),
+            ),
+        'Seerr',
+      );
 
   Options get _opts => Options(
     headers: cookie != null && cookie!.isNotEmpty
@@ -823,6 +830,7 @@ class SeerrClient {
 /// `error`) means the API key or session was turned away.
 @visibleForTesting
 String seerrErrorMessage(DioException e) {
+  if (isSignInWall(e)) return tr.errAppSignInWall('Seerr');
   final data = e.response?.data;
   final message = data is Map ? data['message'] : null;
   if (message is String && message.trim().isNotEmpty) {

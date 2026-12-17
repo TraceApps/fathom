@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
@@ -223,7 +225,10 @@ class _FeaturedHeroState extends State<FeaturedHero> {
               return Transform.translate(offset: Offset(0, dy), child: child);
             },
           ),
-          ...bannerScrims(theme),
+          ...bannerScrims(
+            theme,
+            artLuminance: blurHashLuminance(current.backdropBlurHash),
+          ),
           // Content overlay — in the OUTER stack (bounded), so bottom-left is
           // reliable. Crossfades as the page changes. Width is capped at 620 on
           // wide windows but shrinks to fit the screen on a phone (left inset +
@@ -569,7 +574,11 @@ class DetailedHeroBanner extends StatelessWidget {
               placeholder: const BannerBackdropFallback(),
             ),
           ),
-          ...bannerScrims(theme),
+          ...bannerScrims(
+            theme,
+            textRight: 40 + 176 + 28 + 720,
+            artLuminance: blurHashLuminance(item.backdropBlurHash),
+          ),
           Positioned.fill(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(40, 24, 40, 34),
@@ -706,7 +715,11 @@ class _BannerMeta extends StatelessWidget {
 /// page is kept to the bottom edge, and a dark shade from the bottom left
 /// stands behind the words instead.
 @visibleForTesting
-List<Widget> bannerScrims(ThemeData theme) {
+List<Widget> bannerScrims(
+  ThemeData theme, {
+  double textRight = 660,
+  double? artLuminance,
+}) {
   final page = theme.colorScheme.surface;
   final light = theme.brightness == Brightness.light;
   return [
@@ -739,20 +752,71 @@ List<Widget> bannerScrims(ThemeData theme) {
         ),
       ),
     ),
-    // Gentle left shade for the words.
-    const Positioned.fill(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: [Colors.black54, Colors.transparent],
-            stops: [0.0, 0.45],
+    // Left shade for the words. Gentle over the usual dark still; over a
+    // bright picture it darkens and reaches past where the words end (at
+    // most [textRight] points in, which is most of a TV's banner).
+    Positioned.fill(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: bannerShadeStrength(artLuminance)),
+        duration: const Duration(milliseconds: 400),
+        builder: (context, t, _) => LayoutBuilder(
+          builder: (context, box) => DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: bannerTextShade(box.maxWidth, textRight, t),
+            ),
           ),
         ),
       ),
     ),
   ];
+}
+
+/// How much more shade a banner's words need over its picture, from 0 (a
+/// dark still, the usual) to 1 (a bright one, such as a poster on a white
+/// field), by the picture's average [luminance]. Unknown counts as dark.
+@visibleForTesting
+double bannerShadeStrength(double? luminance) =>
+    luminance == null ? 0 : ((luminance - 0.15) / 0.35).clamp(0.0, 1.0);
+
+/// The left shade behind a banner's words at [strength] (see
+/// [bannerShadeStrength]): at 0 the gentle shade over the left 45%, at 1
+/// dark enough for white words over a white picture, out past [textRight].
+@visibleForTesting
+LinearGradient bannerTextShade(double width, double textRight, double strength) {
+  final textEnd = width <= 0 ? 0.45 : (textRight / width).clamp(0.45, 1.0);
+  final end = lerpDouble(0.45, textEnd, strength)!;
+  return LinearGradient(
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+    colors: [
+      Colors.black.withValues(alpha: lerpDouble(0.54, 0.75, strength)),
+      Colors.black.withValues(alpha: lerpDouble(0.0, 0.70, strength)),
+      Colors.transparent,
+    ],
+    stops: [0.0, end, (end + 0.15 * strength).clamp(end, 1.0)],
+  );
+}
+
+/// The average luminance (0 to 1) of a picture from its BlurHash, whose
+/// characters 2 to 5 are the average color, or null if it can't be read.
+@visibleForTesting
+double? blurHashLuminance(String? hash) {
+  if (hash == null || hash.length < 6) return null;
+  const digits =
+      '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#\$%*+,-.:;=?@[]^_{|}~';
+  var v = 0;
+  for (final c in hash.substring(2, 6).split('')) {
+    final d = digits.indexOf(c);
+    if (d < 0) return null;
+    v = v * 83 + d;
+  }
+  double lin(int c) {
+    final x = c / 255;
+    return x <= 0.04045 ? x / 12.92 : math.pow((x + 0.055) / 1.055, 2.4).toDouble();
+  }
+  return 0.2126 * lin(v >> 16 & 0xff) +
+      0.7152 * lin(v >> 8 & 0xff) +
+      0.0722 * lin(v & 0xff);
 }
 
 /// What a banner shows for a title with no backdrop picture: a quiet dark

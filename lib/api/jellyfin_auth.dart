@@ -68,11 +68,14 @@ extension JellyfinAuthApi on JellyfinClient {
         ..add('https://$host')
         ..add('http://$host');
     }
-    final probe = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 5),
+    final probe = guardSignInWall(
+      Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
       ),
+      null,
     );
     JellyfinException? lastErr;
     try {

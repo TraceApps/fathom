@@ -12,6 +12,11 @@ import 'resilient_secure_storage.dart';
 /// on-screen [TvKeyboard], since Flutter's TV text input can't be driven).
 bool isTvDevice = false;
 
+/// Whether the device itself is a television (Android TV), as opposed to a
+/// phone or computer running the TV interface because the user asked for it.
+/// What Fathom calls itself to Jellyfin goes by this.
+bool isTelevision = false;
+
 /// True on native Android (false on web and every other platform). A cheap guard
 /// for Android-only features (the native ExoPlayer backend, MediaCodec probing).
 bool get isAndroidPlatform => !kIsWeb && Platform.isAndroid;
@@ -21,10 +26,11 @@ Future<void> detectTvMode() async {
   if (kIsWeb || !Platform.isAndroid) return;
   try {
     const channel = MethodChannel('app.fathom.player/pip');
-    isTvDevice = await channel.invokeMethod<bool>('isTelevision') ?? false;
+    isTelevision = await channel.invokeMethod<bool>('isTelevision') ?? false;
   } catch (_) {
-    isTvDevice = false;
+    isTelevision = false;
   }
+  isTvDevice = isTelevision;
 }
 
 /// Applies the user's "Force TV mode" preference at startup: if set, drive the
