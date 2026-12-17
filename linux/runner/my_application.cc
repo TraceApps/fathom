@@ -162,7 +162,8 @@ static void my_application_activate(GApplication* application) {
   // borders/shadow.
   gtk_window_set_title(window, "fathom");
   GtkWidget* empty_titlebar = gtk_fixed_new();
-  gtk_widget_set_size_request(empty_titlebar, 0, 0);
+  // No gtk_widget_set_size_request(0, 0) here: GTK3 turns 0 into 1, which leaves
+  // a 1px see-through row above the app. An empty GtkFixed is already 0px tall.
   gtk_widget_show(empty_titlebar);
   gtk_window_set_titlebar(window, empty_titlebar);
 
