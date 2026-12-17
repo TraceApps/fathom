@@ -60,3 +60,9 @@ FUTURE.md
 # (pubspec generate: true), so Weblate commits only touch lib/l10n/*.arb.
 /lib/l10n/generated/
 /lib/l10n/untranslated_messages.txt
+
+# Editor swap files, local notes, linked node_modules
+*.kate-swp
+*~
+.claude/
+node_modules
