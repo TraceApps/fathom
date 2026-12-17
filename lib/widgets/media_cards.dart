@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show SliverConstraints, SliverGridLayout, SliverGridRegularTileLayout;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -457,6 +459,10 @@ class PosterCard extends StatelessWidget {
   final VoidCallback? onOpenDetails;
   static const double width = 176;
 
+  /// The height of a row of these cards: the 2:3 poster and its two-line
+  /// caption, with room for the hover lift.
+  static const double rowHeight = 344;
+
   const PosterCard({
     super.key,
     required this.item,
@@ -510,19 +516,10 @@ class PosterCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            item.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(fontWeight: FontWeight.w600),
+          CardCaption(
+            title: item.name,
+            subtitle: item.productionYear?.toString() ?? '',
           ),
-          if (item.productionYear != null)
-            Text('${item.productionYear}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
         ],
       ),
       ),
@@ -616,18 +613,126 @@ class PosterTile extends StatelessWidget {
           ],
         )),
         const SizedBox(height: 6),
-        Text(item.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(fontWeight: FontWeight.w600)),
-        if (subtitle.isNotEmpty)
-          Text(subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        CardCaption(title: item.name, subtitle: subtitle),
       ],
+      ),
+    );
+  }
+}
+
+/// A grid of [PosterTile]s with the art at its true 2:3 shape at any width,
+/// and room under it for the two-line caption at any text size.
+class PosterGridDelegate extends SliverGridDelegate {
+  final double maxCrossAxisExtent;
+  final double mainAxisSpacing;
+  final double crossAxisSpacing;
+
+  /// Everything under the art: [PosterTile]'s gap and its [CardCaption].
+  final double captionHeight;
+
+  const PosterGridDelegate._({
+    required this.maxCrossAxisExtent,
+    required this.mainAxisSpacing,
+    required this.crossAxisSpacing,
+    required this.captionHeight,
+  });
+
+  factory PosterGridDelegate.of(
+    BuildContext context, {
+    double maxCrossAxisExtent = 184,
+    double mainAxisSpacing = 18,
+    double crossAxisSpacing = 14,
+  }) =>
+      PosterGridDelegate._(
+        maxCrossAxisExtent: maxCrossAxisExtent,
+        mainAxisSpacing: mainAxisSpacing,
+        crossAxisSpacing: crossAxisSpacing,
+        captionHeight: 6 + CardCaption.heightOf(context),
+      );
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    // Columns as SliverGridDelegateWithMaxCrossAxisExtent counts them.
+    final count = (constraints.crossAxisExtent /
+            (maxCrossAxisExtent + crossAxisSpacing))
+        .ceil()
+        .clamp(1, 1 << 20);
+    final width = ((constraints.crossAxisExtent -
+                crossAxisSpacing * (count - 1)) /
+            count)
+        .clamp(0.0, double.infinity);
+    final height = width * 1.5 + captionHeight;
+    return SliverGridRegularTileLayout(
+      crossAxisCount: count,
+      mainAxisStride: height + mainAxisSpacing,
+      crossAxisStride: width + crossAxisSpacing,
+      childMainAxisExtent: height,
+      childCrossAxisExtent: width,
+      reverseCrossAxis: axisDirectionIsReversed(constraints.crossAxisDirection),
+    );
+  }
+
+  @override
+  bool shouldRelayout(PosterGridDelegate oldDelegate) =>
+      oldDelegate.maxCrossAxisExtent != maxCrossAxisExtent ||
+      oldDelegate.mainAxisSpacing != mainAxisSpacing ||
+      oldDelegate.crossAxisSpacing != crossAxisSpacing ||
+      oldDelegate.captionHeight != captionHeight;
+}
+
+/// A poster's title and the line under it (the year, or an episode's show).
+/// A long title takes a second line rather than being cut off. The caption is
+/// always that tall, two title lines and the line under them, so every poster
+/// in a row or grid is the same size and starts at the same height.
+class CardCaption extends StatelessWidget {
+  final String title;
+  final String subtitle;
+
+  const CardCaption({super.key, required this.title, this.subtitle = ''});
+
+  /// How tall a caption is with these styles at this text size.
+  static double heightOf(BuildContext context) {
+    final (titleStyle, subtitleStyle) = _styles(Theme.of(context));
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle? style) {
+      final painter = TextPainter(
+        text: TextSpan(text: 'Ag', style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final h = painter.height;
+      painter.dispose();
+      return h;
+    }
+
+    return line(titleStyle) * 2 + line(subtitleStyle);
+  }
+
+  static (TextStyle?, TextStyle?) _styles(ThemeData theme) => (
+        theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+        theme.textTheme.bodySmall
+            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final (titleStyle, subtitleStyle) = _styles(Theme.of(context));
+    return SizedBox(
+      height: heightOf(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: titleStyle),
+          if (subtitle.isNotEmpty)
+            Text(subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: subtitleStyle),
+        ],
       ),
     );
   }

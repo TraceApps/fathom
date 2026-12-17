@@ -1214,6 +1214,10 @@
   "@prefsRememberTracks": {
     "description": "Player toggle title: remember audio/subtitle track selections."
   },
+  "prefsRememberTracksSub": "Audio and subtitles you pick carry over to the show's other episodes",
+  "@prefsRememberTracksSub": {
+    "description": "Player toggle subtitle under Remember Track Selections."
+  },
   "prefsPreviewThumbnails": "Preview Thumbnails While Seeking",
   "@prefsPreviewThumbnails": {
     "description": "Player toggle title: show preview thumbnails while seeking."

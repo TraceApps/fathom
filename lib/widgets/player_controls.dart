@@ -1,7 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show
+        GestureBinding,
+        PointerDeviceKind,
+        PointerScrollEvent,
+        PointerSignalEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -131,6 +136,11 @@ class FathomPlayerControls extends StatefulWidget {
   /// Minimizes the video into the floating mini player. Null hides the button.
   final VoidCallback? onMinimize;
 
+  /// Holding the picture (a mouse button or a finger) plays at 2x until it's
+  /// let go. Off where the speed mustn't change, such as in a SyncPlay group;
+  /// never on live TV.
+  final bool holdForSpeed;
+
   /// Fired when the control chrome shows (true) or auto-hides (false), so the
   /// host screen can fade its own sibling overlays (e.g. the cast button) in
   /// step with the controls.
@@ -186,6 +196,7 @@ class FathomPlayerControls extends StatefulWidget {
     this.showTopBar = true,
     this.showFullscreen = true,
     this.touchGestures = false,
+    this.holdForSpeed = true,
     this.onMinimize,
     this.onVisibilityChanged,
     this.onToggleTheater,
@@ -266,6 +277,13 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
   Timer? _hudTimer;
   double _lastVolume = 0;
 
+  // The speed to go back to when a hold on the picture ends; null when no hold
+  // is speeding things up.
+  double? _rateBeforeHold;
+  // What the last press on the picture was made with, for a hold that ends
+  // up counting as a click (see [_holdEnded]).
+  PointerDeviceKind _pressKind = PointerDeviceKind.mouse;
+
   // Current per-app screen brightness (0..1), seeded from the OS on first drag.
   // Only touched on mobile, where [widget.touchGestures] is on.
   double? _brightness;
@@ -311,6 +329,7 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
 
   @override
   void dispose() {
+    _endHold();
     _hideTimer?.cancel();
     _hudTimer?.cancel();
     _flashCtrl.dispose();
@@ -438,6 +457,62 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
     }
     _toggle();
   }
+
+  /// Holding the picture plays at 2x while it's held, as in most video apps.
+  /// Only while playing, and not when the speed is already 2x or more.
+  void _startHold() {
+    if (!widget.holdForSpeed || widget.isLive || _rateBeforeHold != null) {
+      return;
+    }
+    final rate = _p.state.rate;
+    if (!_playing || rate >= 2) return;
+    _rateBeforeHold = rate;
+    _p.setRate(2);
+    _hudTimer?.cancel();
+    setState(() {
+      _hudIcon = Icons.fast_forward_rounded;
+      _hudText = '2×';
+      _hudVisible = true;
+    });
+  }
+
+  /// A hold that didn't speed anything up (the video was paused, or already
+  /// fast) was just a slow click, so it does what a click does.
+  void _holdEnded() {
+    if (_rateBeforeHold == null) _tapPicture(_pressKind);
+  }
+
+  void _endHold() {
+    final rate = _rateBeforeHold;
+    if (rate == null) return;
+    _rateBeforeHold = null;
+    _p.setRate(rate);
+    if (mounted) setState(() => _hudVisible = false);
+  }
+
+  /// The mouse wheel over the picture changes the volume, 5 a notch, like the
+  /// volume keys. The volume HUD shows the new level.
+  void _wheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (e) {
+      // A notch is one step. High-resolution and free-spinning wheels send
+      // many small moves per notch, so those add up to a step first.
+      final dy = (e as PointerScrollEvent).scrollDelta.dy;
+      final now = DateTime.now();
+      if (now.difference(_wheelAt) > const Duration(milliseconds: 300) ||
+          dy.sign != _wheelSum.sign) {
+        _wheelSum = 0;
+      }
+      _wheelAt = now;
+      _wheelSum += dy;
+      if (_wheelSum.abs() < 20) return;
+      _wheelSum = 0;
+      _p.setVolume((_p.state.volume + (dy < 0 ? 5 : -5)).clamp(0.0, 100.0));
+    });
+  }
+
+  double _wheelSum = 0;
+  DateTime _wheelAt = DateTime(0);
 
   /// D-pad control on a TV remote. The remote has no mouse to reveal the chrome
   /// and no way to press the on-screen buttons directly, so handle the transport
@@ -589,12 +664,22 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
           // toggles fullscreen. Live has no seek, so its sides fall back to
           // fullscreen too.
           Positioned.fill(
-            child: Row(
+            child: Listener(
+              onPointerSignal: _wheel,
+              onPointerDown: (e) => _pressKind = e.kind,
+              // The hold ends when the button or finger comes up, however the
+              // gesture itself ended. After the gestures have seen the release
+              // (this hears it first), so a hold isn't also taken for a click.
+              onPointerUp: (_) => scheduleMicrotask(_endHold),
+              onPointerCancel: (_) => scheduleMicrotask(_endHold),
+              child: Row(
               children: [
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (d) => _tapPicture(d.kind),
+                    onLongPressStart: (_) => _startHold(),
+                    onLongPressEnd: (_) => _holdEnded(),
                     onDoubleTap: widget.isLive
                         ? (widget.showFullscreen
                             ? () => toggleFullscreen(context)
@@ -609,6 +694,8 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (d) => _tapPicture(d.kind),
+                    onLongPressStart: (_) => _startHold(),
+                    onLongPressEnd: (_) => _holdEnded(),
                     onDoubleTap: widget.showFullscreen
                         ? () => toggleFullscreen(context)
                         : null,
@@ -618,6 +705,8 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (d) => _tapPicture(d.kind),
+                    onLongPressStart: (_) => _startHold(),
+                    onLongPressEnd: (_) => _holdEnded(),
                     onDoubleTap: widget.isLive
                         ? (widget.showFullscreen
                             ? () => toggleFullscreen(context)
@@ -629,6 +718,7 @@ class _FathomPlayerControlsState extends State<FathomPlayerControls>
                   ),
                 ),
               ],
+            ),
             ),
           ),
           if (widget.loading)

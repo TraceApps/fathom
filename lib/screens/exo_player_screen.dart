@@ -36,6 +36,7 @@ import '../widgets/exo_video.dart';
 import '../widgets/boost_dialogue_tile.dart';
 import '../widgets/live_info_panel.dart';
 import '../widgets/live_record_button.dart';
+import '../state/series_tracks.dart';
 import '../state/sleep_timer.dart';
 import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/app_spinner.dart';
@@ -98,6 +99,8 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
   IconData? _flashIcon;
   Timer? _flashTimer;
   double _speed = 1.0;
+  // A finger held on the picture plays at 2x until it lifts (see _startHold).
+  bool _holding = false;
   int _bitrate = 0; // 0 = Auto
   // Set once playback has fallen back to a server transcode, so a second
   // failure shows the error instead of looping.
@@ -538,6 +541,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
       if (inGroupVod) _suppressGroup();
       _lastPos = startAt;
       _loadPlay = !syncing;
+      _appliedTracks = false;
       await _controller.load(url,
           subtitles: _subtitleFiles, start: startAt, play: !syncing);
       _started = true;
@@ -759,6 +763,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
       // Resuming at the same spot isn't a group seek, and a follower still
       // waits for the group to start.
       if (_inGroup) _suppressGroup();
+      _appliedTracks = false;
       await _controller.load(url,
           subtitles: _subtitleFiles, start: start, play: _loadPlay);
       if (mounted && _error != null) setState(() => _error = null);
@@ -789,6 +794,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
             maxBitrate: bitrate > 0 ? bitrate : null,
             exoPlayer: true,
           );
+      _appliedTracks = false;
       await _controller.load(url,
           subtitles: _subtitleFiles, start: pos, play: true);
     } catch (_) {}
@@ -1025,6 +1031,104 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     // The audio/subtitle buttons (and D-pad order) depend on the track lists,
     // which arrive a beat after load. Rebuild when they change.
     if (mounted) setState(() {});
+    // Both lists are set one after the other from the same report; pick the
+    // tracks once both are in.
+    if (!_appliedTracks) scheduleMicrotask(() => unawaited(_applyDefaultTracks()));
+  }
+
+  // Whether the starting tracks have been picked for what's loaded. Cleared
+  // before each load of the video (a quality change loads it again).
+  bool _appliedTracks = false;
+
+  // Tracks picked by hand in this player, kept over a quality change.
+  TrackPick? _pickedAudio;
+  TrackPick? _pickedSubtitle;
+
+  /// The show this episode belongs to, whose hand-picked tracks it plays with.
+  String? get _trackSeriesId {
+    final id = widget.item.isEpisode ? widget.item.seriesId : null;
+    return (id == null || id.isEmpty) ? null : id;
+  }
+
+  /// Picks the audio and subtitles to start with: what was picked by hand in
+  /// this player, else what was last picked for this show, else the languages
+  /// chosen in Settings (which this player used to leave to the file's own
+  /// default flags).
+  Future<void> _applyDefaultTracks() async {
+    if (_appliedTracks || _isLive || _disposed) return;
+    if (_controller.audioTracks.value.isEmpty &&
+        _controller.textTracks.value.isEmpty) {
+      return;
+    }
+    _appliedTracks = true;
+    final prefs = ref.read(preferencesProvider).asData?.value ?? const Prefs();
+    SeriesTracks? show;
+    final seriesId = _trackSeriesId;
+    if (seriesId != null &&
+        prefs.rememberTracks &&
+        (_pickedAudio == null || _pickedSubtitle == null)) {
+      try {
+        show = (await ref.read(seriesTracksProvider.future))[seriesId];
+      } catch (_) {}
+      if (_disposed || !mounted) return;
+    }
+    List<TrackDesc> descs(List<ExoTrack> ts) =>
+        [for (final t in ts) (language: t.language, title: t.label)];
+
+    final audio = _controller.audioTracks.value;
+    if (audio.length > 1) {
+      final pick = _pickedAudio ?? show?.audio;
+      var i = pick == null ? null : matchTrack(descs(audio), pick);
+      if (i == null && prefs.audioLanguage.isNotEmpty) {
+        final j = audio.indexWhere(
+            (t) => isLanguage(t.language, prefs.audioLanguage));
+        if (j >= 0) i = j;
+      }
+      if (i != null && !audio[i].selected) {
+        unawaited(_controller.setAudioTrack(audio[i].index));
+      }
+    }
+
+    final text = _controller.textTracks.value;
+    final pick = _pickedSubtitle ?? show?.subtitle;
+    if (pick != null) {
+      if (pick.off) {
+        if (text.any((t) => t.selected)) {
+          unawaited(_controller.setSubtitleTrack(-1));
+        }
+        return;
+      }
+      final i = matchTrack(descs(text), pick);
+      if (i != null) {
+        if (!text[i].selected) {
+          unawaited(_controller.setSubtitleTrack(text[i].index));
+        }
+        return;
+      }
+    }
+    if (prefs.subtitleLanguage.isNotEmpty &&
+        !text.any((t) => t.selected &&
+            isLanguage(t.language, prefs.subtitleLanguage))) {
+      final i = text.indexWhere(
+          (t) => isLanguage(t.language, prefs.subtitleLanguage));
+      if (i >= 0) unawaited(_controller.setSubtitleTrack(text[i].index));
+    }
+  }
+
+  /// Keeps an audio track or subtitle picked by hand: for the rest of this
+  /// video, and for the show's other episodes.
+  void _rememberPick({TrackPick? audio, TrackPick? subtitle}) {
+    if (audio != null) _pickedAudio = audio;
+    if (subtitle != null) _pickedSubtitle = subtitle;
+    final seriesId = _trackSeriesId;
+    // Settings > Player > Remember Track Selections.
+    final remember =
+        ref.read(preferencesProvider).asData?.value.rememberTracks ?? true;
+    if (seriesId == null || !remember) return;
+    unawaited(ref
+        .read(seriesTracksProvider.notifier)
+        .remember(seriesId, audio: audio, subtitle: subtitle)
+        .catchError((_) {}));
   }
 
   // SyncPlay outgoing side: turn ExoState edges into group drives. media_kit
@@ -1458,6 +1562,30 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
     _show();
   }
 
+  /// Holding the picture plays at 2x while it's held, as the other player and
+  /// most video apps do. Only while playing, never on live TV or in a SyncPlay
+  /// group, and not when the speed is already 2x or more.
+  void _startHold() {
+    if (_holding || _isLive || _inGroup) return;
+    if (!_controller.state.value.playing || _speed >= 2) return;
+    _holding = true;
+    _controller.setSpeed(2);
+    _flashTimer?.cancel();
+    setState(() => _flashIcon = Icons.fast_forward_rounded);
+  }
+
+  /// A hold that didn't speed anything up was just a slow tap.
+  void _holdEnded() {
+    if (!_holding) _togglePlay();
+  }
+
+  void _endHold() {
+    if (!_holding) return;
+    _holding = false;
+    _controller.setSpeed(_speed);
+    if (mounted) setState(() => _flashIcon = null);
+  }
+
   void _seekBy(int seconds) {
     final s = _controller.state.value;
     var target = s.position + Duration(seconds: seconds);
@@ -1649,6 +1777,7 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
                     : null,
                 onTap: () {
                   _controller.setSubtitleTrack(-1);
+                  _rememberPick(subtitle: const TrackPick.off());
                   Navigator.of(ctx).pop();
                 },
               ),
@@ -1660,9 +1789,14 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
                     ? Icon(Icons.check_rounded, color: scheme.primary)
                     : null,
                 onTap: () {
-                  subtitle
-                      ? _controller.setSubtitleTrack(t.index)
-                      : _controller.setAudioTrack(t.index);
+                  final pick = TrackPick(language: t.language, title: t.label);
+                  if (subtitle) {
+                    _controller.setSubtitleTrack(t.index);
+                    _rememberPick(subtitle: pick);
+                  } else {
+                    _controller.setAudioTrack(t.index);
+                    _rememberPick(audio: pick);
+                  }
                   Navigator.of(ctx).pop();
                 },
               ),
@@ -1809,9 +1943,17 @@ class _ExoPlayerScreenState extends ConsumerState<ExoPlayerScreen> {
             // button (added later in this Stack), so their taps aren't swallowed.
             if (!isTvDevice && !_inPip)
               Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _togglePlay,
+                child: Listener(
+                  // After the gestures have seen the release (this hears it
+                  // first), so a hold isn't also taken for a tap.
+                  onPointerUp: (_) => scheduleMicrotask(_endHold),
+                  onPointerCancel: (_) => scheduleMicrotask(_endHold),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _togglePlay,
+                    onLongPressStart: (_) => _startHold(),
+                    onLongPressEnd: (_) => _holdEnded(),
+                  ),
                 ),
               ),
             // Buffering spinner (rebuilds itself on state, not via the screen).

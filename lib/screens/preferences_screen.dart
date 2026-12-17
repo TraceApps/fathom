@@ -963,6 +963,7 @@ class PreferencesScreen extends ConsumerWidget {
       SwitchListTile(
         secondary: const Icon(Icons.bookmark_outline_rounded),
         title: Text(l.prefsRememberTracks),
+        subtitle: Text(l.prefsRememberTracksSub),
         value: p.rememberTracks,
         onChanged: (v) => c.edit((x) => x.copyWith(rememberTracks: v)),
       ),

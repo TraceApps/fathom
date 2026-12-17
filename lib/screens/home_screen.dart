@@ -170,7 +170,7 @@ class HomeScreen extends ConsumerWidget {
                     ? _sectionSliver(
                         context,
                         title: l.browseRecentlyAdded,
-                        height: _posterRowHeight,
+                        height: PosterCard.rowHeight,
                         async: latest,
                         onRetry: () => ref.invalidate(latestItemsProvider),
                         cardBuilder: (item) => PosterCard(
@@ -210,7 +210,7 @@ class HomeScreen extends ConsumerWidget {
                 _sectionSliver(
                   context,
                   title: l.browseLatestIn(view.name),
-                  height: _posterRowHeight,
+                  height: PosterCard.rowHeight,
                   async: ref.watch(latestInLibraryProvider(view.id)),
                   onRetry: () =>
                       ref.invalidate(latestInLibraryProvider(view.id)),
@@ -231,7 +231,7 @@ class HomeScreen extends ConsumerWidget {
                 _sectionSliver(
                   context,
                   title: genre.name,
-                  height: _posterRowHeight,
+                  height: PosterCard.rowHeight,
                   async: ref.watch(genreItemsProvider(
                       (genre: genre.name, sortBy: 'Random', sortOrder: 'Ascending'))),
                   onSeeAll: () => context.push('/genre', extra: genre.name),

@@ -106,7 +106,7 @@ class PlaylistsScreen extends ConsumerWidget {
                 maxCrossAxisExtent: 184,
                 mainAxisSpacing: 18,
                 crossAxisSpacing: 14,
-                childAspectRatio: 0.62,
+                childAspectRatio: 0.58,
               ),
               itemCount: list.length,
               itemBuilder: (context, i) {

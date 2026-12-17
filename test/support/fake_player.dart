@@ -41,6 +41,12 @@ class FakePlayer implements Player {
   }
 
   @override
+  Future<void> setRate(double rate) async {
+    asked.add('setRate $rate');
+    _state = _state.copyWith(rate: rate);
+  }
+
+  @override
   Future<void> seek(Duration position) async {
     asked.add('seek');
     _state = _state.copyWith(position: position);

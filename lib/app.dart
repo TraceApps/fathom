@@ -34,6 +34,7 @@ import 'state/server_address.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_snack.dart';
 import 'widgets/interface_scale.dart';
+import 'widgets/mouse_back.dart';
 import 'widgets/popout_video.dart';
 import 'widgets/tv_focus.dart' show TvEscapeGoesBack;
 import 'widgets/window_frame.dart';
@@ -331,10 +332,17 @@ class _FathomAppState extends ConsumerState<FathomApp> with WindowListener {
           final poppedOut = ref.watch(popoutProvider);
           return Stack(
             children: [
-              WindowFrame(
-                child: ColoredBox(
-                  color: Theme.of(context).colorScheme.surface,
-                  child: child ?? const SizedBox(),
+              // The mouse's Back button, on the app window only: never from
+              // the pop-out below, which would move the hidden pages behind it.
+              MouseBackGoesBack(
+                enabled: !poppedOut &&
+                    (Platform.isLinux || Platform.isWindows || Platform.isMacOS),
+                back: router.routerDelegate.popRoute,
+                child: WindowFrame(
+                  child: ColoredBox(
+                    color: Theme.of(context).colorScheme.surface,
+                    child: child ?? const SizedBox(),
+                  ),
                 ),
               ),
               // The desktop pop-out fills the (shrunken) window over everything.

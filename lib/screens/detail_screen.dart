@@ -2286,7 +2286,7 @@ class _MoreLikeThis extends ConsumerWidget {
       return const SliverToBoxAdapter(
         child: Padding(
           padding: EdgeInsets.only(bottom: 24),
-          child: SectionSkeleton(height: 324),
+          child: SectionSkeleton(height: PosterCard.rowHeight),
         ),
       );
     }
@@ -2298,7 +2298,7 @@ class _MoreLikeThis extends ConsumerWidget {
         padding: const EdgeInsets.only(bottom: 24),
         child: MediaSection(
           title: l.detailMoreLikeThis,
-          height: 324,
+          height: PosterCard.rowHeight,
           children: [
             for (final it in items)
               PosterCard(

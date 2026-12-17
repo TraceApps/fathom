@@ -19,6 +19,7 @@ import '../state/pip_controller.dart';
 import '../state/preferences.dart';
 import '../state/youtube_providers.dart';
 import '../state/volume_sync.dart';
+import '../widgets/mouse_back.dart';
 import '../widgets/player_controls.dart';
 import '../widgets/window_frame.dart';
 import '../services/live_players.dart';
@@ -277,6 +278,7 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
   void initState() {
     super.initState();
     _alive.add(this);
+    mouseBackHandlers.add(_mouseBack);
     // Opened while the app floats (the next video): no controls in the window.
     _inPip.value = _canSystemPip && _appInPip;
     // Reopening a minimized video: take back its live player from the dock so
@@ -1127,9 +1129,22 @@ class _YoutubeVideoPlayerState extends ConsumerState<YoutubeVideoPlayer>
     if (mounted) Navigator.of(context).maybePop();
   }
 
+  /// The mouse's Back button leaves fullscreen first, as Esc does; otherwise
+  /// the app goes back, leaving the video.
+  bool _mouseBack() {
+    for (final c in _controlsContexts) {
+      if (c.mounted && isFullscreen(c)) {
+        toggleFullscreen(c);
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   void dispose() {
     _alive.remove(this);
+    mouseBackHandlers.remove(_mouseBack);
     routeObserver.unsubscribe(this);
     _disableSystemPip();
     _statsOpen.dispose();
