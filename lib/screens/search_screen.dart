@@ -258,12 +258,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             clipBehavior: Clip.none,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 184,
-              mainAxisSpacing: 18,
-              crossAxisSpacing: 14,
-              childAspectRatio: 0.54,
-            ),
+            gridDelegate: PosterGridDelegate.of(context),
             itemCount: latest.length > 12 ? 12 : latest.length,
             itemBuilder: (context, i) => PosterTile(
               item: latest[i],
@@ -314,12 +309,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 184,
-        mainAxisSpacing: 18,
-        crossAxisSpacing: 14,
-        childAspectRatio: 0.54,
-      ),
+      gridDelegate: PosterGridDelegate.of(context),
       itemCount: _results.length,
       itemBuilder: (context, i) => EntranceFade(
         index: i,

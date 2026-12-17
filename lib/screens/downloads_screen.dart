@@ -419,7 +419,7 @@ class _PosterGrid extends StatelessWidget {
       spacing: 14,
       runSpacing: 18,
       children: [
-        for (final c in children) SizedBox(height: 308, child: c),
+        for (final c in children) SizedBox(height: PosterCard.rowHeight - 16, child: c),
       ],
     );
   }

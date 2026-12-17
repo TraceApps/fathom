@@ -504,12 +504,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       sliver: SliverGrid.builder(
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 184,
-          mainAxisSpacing: 18,
-          crossAxisSpacing: 14,
-          childAspectRatio: 0.54,
-        ),
+        gridDelegate: PosterGridDelegate.of(context),
         itemCount: _items.length,
         itemBuilder: (context, i) => EntranceFade(
           index: i,

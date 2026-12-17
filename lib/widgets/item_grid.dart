@@ -78,12 +78,7 @@ class _ItemGridBodyState extends ConsumerState<ItemGridBody> {
         final grid = GridView.builder(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           clipBehavior: Clip.none,
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 184,
-            mainAxisSpacing: 18,
-            crossAxisSpacing: 14,
-            childAspectRatio: 0.54,
-          ),
+          gridDelegate: PosterGridDelegate.of(context),
           itemCount: list.length,
           itemBuilder: (context, i) => EntranceFade(
             index: i,

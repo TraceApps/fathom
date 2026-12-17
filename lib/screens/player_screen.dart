@@ -47,7 +47,9 @@ import '../state/providers.dart';
 import '../state/session_controller.dart';
 import '../state/syncplay.dart';
 import '../state/syncplay_session.dart';
+import '../state/series_tracks.dart';
 import '../state/volume_sync.dart';
+import '../widgets/mouse_back.dart';
 import '../widgets/live_record_button.dart';
 import '../widgets/live_info_panel.dart';
 import '../services/live_players.dart';
@@ -452,6 +454,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     syncSession.notifyPlayerOpened();
     // Volume is shared and remembered across every player.
     _volume.attach();
+    mouseBackHandlers.add(_mouseBack);
     // Boost Dialogue: applied now (a reclaimed player may carry the old
     // choice) and again whenever the setting changes (see build).
     unawaited(setMpvBoostDialogue(_player, ref.read(boostDialogueProvider)));
@@ -494,7 +497,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _positionSub = _player.stream.position.listen(_onPosition);
     _tracksSub = _player.stream.tracks.listen((tracks) {
       if (!_loadedExternalSubtitle) _fileSubtitleTracks = tracks.subtitle;
-      _applyDefaultTracks();
+      unawaited(_applyDefaultTracks());
     });
     _completedSub = _player.stream.completed.listen((done) {
       if (done) _onCompleted();
@@ -863,7 +866,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       // Captions off by default. mpv would otherwise auto-enable a default or
       // forced subtitle track; keep them off unless the user set a preferred
       // subtitle language (they can still turn a track on from the player).
-      if ((prefs?.subtitleLanguage ?? '').isEmpty) {
+      // Not when the tracks were already picked as the video opened: that
+      // turned off a subtitle picked for the show.
+      if ((prefs?.subtitleLanguage ?? '').isEmpty && !_appliedTracks) {
         try {
           await _player.setSubtitleTrack(SubtitleTrack.no());
         } catch (_) {}
@@ -1020,8 +1025,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       if (pos > Duration.zero) {
         _suppressGroup(); // reopening at the same spot isn't a group seek
       }
-      await _openAt(url, pos);
+      // Before the reopen: its track list can arrive while it's opening.
       _appliedTracks = false;
+      await _openAt(url, pos);
     } catch (e) {
       if (mounted) setState(() => _error = l.playerQualityChangeFailed(errorText(e)));
     }
@@ -1230,6 +1236,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       if (resumeTicks > 0) {
         _suppressGroup(); // transcode-fallback resume isn't a group seek
       }
+      _appliedTracks = false;
       await _openAt(url, Duration(microseconds: resumeTicks ~/ 10));
       _loadTimer?.cancel();
       _loadTimer = Timer(const Duration(seconds: 30), () {
@@ -1488,28 +1495,113 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     } catch (_) {}
   }
 
-  void _applyDefaultTracks() {
+  // Tracks picked by hand in this player. A quality change reopens the video
+  // and lists its tracks again, which used to put the defaults back over them.
+  TrackPick? _pickedAudio;
+  TrackPick? _pickedSubtitle;
+
+  /// The show this episode belongs to, whose hand-picked tracks it plays with.
+  String? get _trackSeriesId {
+    final id = widget.item.isEpisode ? widget.item.seriesId : null;
+    return (id == null || id.isEmpty) ? null : id;
+  }
+
+  /// Picks the audio and subtitles to start with: what was picked by hand in
+  /// this player, else what was last picked for this show, else the languages
+  /// chosen in Settings.
+  Future<void> _applyDefaultTracks() async {
     if (_appliedTracks || widget.item.isLiveChannel) return;
+    // The player always lists "auto" and "no"; wait for the file's own tracks.
+    // Deciding on that first, empty report left every later one unanswered.
+    bool real(String id) => id != 'auto' && id != 'no';
     final tracks = _player.state.tracks;
-    if (tracks.audio.length <= 1 && tracks.subtitle.length <= 1) return;
-    final prefs = ref.read(preferencesProvider).asData?.value ?? const Prefs();
-    _appliedTracks = true;
-    if (prefs.audioLanguage.isNotEmpty) {
-      final match = tracks.audio.where((t) =>
-          (t.language ?? '').toLowerCase().startsWith(prefs.audioLanguage));
-      if (match.isNotEmpty) _player.setAudioTrack(match.first);
+    if (!tracks.audio.any((t) => real(t.id)) &&
+        !tracks.subtitle.any((t) => real(t.id))) {
+      return;
     }
-    if (prefs.subtitleLanguage.isNotEmpty) {
-      final match = tracks.subtitle.where((t) =>
-          (t.language ?? '').toLowerCase().startsWith(prefs.subtitleLanguage));
-      if (match.isNotEmpty) {
-        unawaited(_selectSubtitle(match.first));
-      } else {
-        final beside = _externalSubtitles.where((t) =>
-            (t.language ?? '').toLowerCase().startsWith(prefs.subtitleLanguage));
-        if (beside.isNotEmpty) unawaited(_selectExternalSubtitle(beside.first));
+    _appliedTracks = true;
+    final prefs = ref.read(preferencesProvider).asData?.value ?? const Prefs();
+    SeriesTracks? show;
+    final seriesId = _trackSeriesId;
+    if (seriesId != null &&
+        prefs.rememberTracks &&
+        (_pickedAudio == null || _pickedSubtitle == null)) {
+      try {
+        show = (await ref.read(seriesTracksProvider.future))[seriesId];
+      } catch (_) {}
+      if (!mounted) return;
+    }
+
+    final audio = [
+      for (final t in _player.state.tracks.audio)
+        if (t.id != 'auto' && t.id != 'no') t
+    ];
+    final audioPick = _pickedAudio ?? show?.audio;
+    var ai = audioPick == null
+        ? null
+        : matchTrack(
+            [for (final t in audio) (language: t.language, title: t.title)],
+            audioPick);
+    if (ai == null && prefs.audioLanguage.isNotEmpty) {
+      final i = audio.indexWhere((t) => isLanguage(t.language, prefs.audioLanguage));
+      if (i >= 0) ai = i;
+    }
+    if (ai != null) unawaited(_player.setAudioTrack(audio[ai]));
+
+    final inFile = [
+      for (final t in _player.state.tracks.subtitle)
+        if (t.id != 'auto' && t.id != 'no') t
+    ];
+    final beside = _externalSubtitles;
+    final subtitlePick = _pickedSubtitle ?? show?.subtitle;
+    if (subtitlePick != null) {
+      if (subtitlePick.off) {
+        unawaited(_selectSubtitle(SubtitleTrack.no()));
+        return;
+      }
+      // One list, so an exact title beats a language-only match in either.
+      final i = matchTrack([
+        for (final t in inFile) (language: t.language, title: t.title),
+        for (final t in beside) (language: t.language, title: t.title),
+      ], subtitlePick);
+      if (i != null) {
+        unawaited(i < inFile.length
+            ? _selectSubtitle(inFile[i])
+            : _selectExternalSubtitle(beside[i - inFile.length]));
+        return;
       }
     }
+    if (prefs.subtitleLanguage.isNotEmpty) {
+      final i = inFile.indexWhere(
+          (t) => isLanguage(t.language, prefs.subtitleLanguage));
+      if (i >= 0) {
+        unawaited(_selectSubtitle(inFile[i]));
+      } else {
+        final j = beside.indexWhere(
+            (t) => isLanguage(t.language, prefs.subtitleLanguage));
+        if (j >= 0) unawaited(_selectExternalSubtitle(beside[j]));
+      }
+    } else {
+      // Captions off by default (mpv would turn on a default or forced
+      // track), as the open does when the tracks come in after it.
+      unawaited(_player.setSubtitleTrack(SubtitleTrack.no()));
+    }
+  }
+
+  /// Keeps an audio track or subtitle picked by hand: for the rest of this
+  /// video, and for the show's other episodes.
+  void _rememberPick({TrackPick? audio, TrackPick? subtitle}) {
+    if (audio != null) _pickedAudio = audio;
+    if (subtitle != null) _pickedSubtitle = subtitle;
+    final seriesId = _trackSeriesId;
+    // Settings > Player > Remember Track Selections.
+    final remember =
+        ref.read(preferencesProvider).asData?.value.rememberTracks ?? true;
+    if (seriesId == null || !remember) return;
+    unawaited(ref
+        .read(seriesTracksProvider.notifier)
+        .remember(seriesId, audio: audio, subtitle: subtitle)
+        .catchError((_) {}));
   }
 
   // Report SyncPlay readiness once the media has loaded AND the server's
@@ -1742,6 +1834,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _noisySub?.cancel();
     _interruptSub?.cancel();
     _syncSessionRef?.notifyPlayerClosed();
+    mouseBackHandlers.remove(_mouseBack);
     // Ownership transferred to the dock: leave the player, session, and
     // subscriptions (already cancelled in _minimize) alone.
     if (_minimized) {
@@ -1942,6 +2035,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     showFullscreen: !_isMobile,
     // Left-swipe brightness / right-swipe volume, phone only.
     touchGestures: _isMobile,
+    // Holding for 2x would pull this player out of step with the group.
+    holdForSpeed: !ref.watch(syncPlayControllerProvider),
     // Hide the generic spinner while a SyncPlay cue is
     // shown — the sync glyph is the status indicator then,
     // and two overlapping spinners just fight for space.
@@ -2317,6 +2412,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (dur > Duration.zero) _safeSeek(dur);
   }
 
+  /// The mouse's Back button leaves fullscreen first, as Esc does; otherwise
+  /// the app goes back, leaving the player.
+  bool _mouseBack() {
+    final c = _controlsContext;
+    if (c == null || !c.mounted || !isFullscreen(c)) return false;
+    toggleFullscreen(c);
+    return true;
+  }
+
   void _bumpVolume(double delta) =>
       _player.setVolume((_player.state.volume + delta).clamp(0.0, 100.0));
 
@@ -2534,9 +2638,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         if (i == searchIndex) {
           _searchOnlineSubtitles();
         } else if (options[i].external != null) {
-          _selectExternalSubtitle(options[i].external!);
+          final t = options[i].external!;
+          _selectExternalSubtitle(t);
+          _rememberPick(
+              subtitle: TrackPick.of((language: t.language, title: t.title)));
         } else {
-          _selectSubtitle(options[i].track!);
+          final t = options[i].track!;
+          _selectSubtitle(t);
+          if (t.id == 'no') {
+            _rememberPick(subtitle: const TrackPick.off());
+          } else if (t.id != 'auto') {
+            _rememberPick(
+                subtitle: TrackPick.of((language: t.language, title: t.title)));
+          }
         }
       },
     );
@@ -2691,7 +2805,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       options: [for (var i = 0; i < tracks.length; i++) i],
       isSelected: (i) => tracks[i].id == current,
       label: (i) => labels[i],
-      onSelect: (i) => _player.setAudioTrack(tracks[i]),
+      onSelect: (i) {
+        final t = tracks[i];
+        _player.setAudioTrack(t);
+        if (t.id != 'auto' && t.id != 'no') {
+          _rememberPick(
+              audio: TrackPick.of((language: t.language, title: t.title)));
+        }
+      },
       header: BoostDialogueTile(unavailable: encoded, unsupported: !supported),
     );
   }

@@ -78,12 +78,7 @@ class CollectionView extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               sliver: SliverGrid.builder(
                 gridDelegate:
-                    const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 184,
-                  mainAxisSpacing: 18,
-                  crossAxisSpacing: 14,
-                  childAspectRatio: 0.54,
-                ),
+                    PosterGridDelegate.of(context),
                 itemCount: list.length,
                 itemBuilder: (context, i) => EntranceFade(
                   index: i,
