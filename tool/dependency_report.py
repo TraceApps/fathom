@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What Fathom is behind on: a Markdown report for the weekly tracking issue.
+"""What Fathom is behind on: a Markdown report for the weekly workflow run.
 
 Covers everything Fathom is built with or talks to:
   - the Flutter SDK pin in every workflow (both AppImage arches)
@@ -302,7 +302,7 @@ def main():
     ap.add_argument("--refresh-routes", action="store_true")
     args = ap.parse_args()
 
-    md, keys = [], []
+    md = []
     md.append("Weekly check of everything Fathom is built with or talks to "
               "(`tool/dependency_report.py`, run by `.github/workflows/dependency-report.yml`). "
               "Nothing here is changed automatically. Move each item in a branch, "
@@ -317,7 +317,6 @@ def main():
         md.append(f"## Flutter SDK\n\nNewest stable: **{latest}**.\n")
         md.append(table(["", "Where", "Pinned", "Newest", "Note"],
                         [(a, b, c, d, e + ("; " + held("Flutter") if held("Flutter") else "")) for a, b, c, d, e in rows]))
-        keys += [f"flutter:{r[2]}:{r[3]}" for r in rows]
     except Exception as e:
         md.append(f"## Flutter SDK\n\nCheck failed: {e}\n")
 
@@ -326,13 +325,11 @@ def main():
         md.append("## Dart packages\n")
         md.append(table(["Package", "Locked", "Newest", "To move", "Note"],
                         [(n, c, l, how, held(n)) for n, c, l, how in rows]) or "All current.\n")
-        keys += [f"pub:{n}:{l}" for n, _, l, _ in rows if n not in HOLDS]
         if disc:
             md.append("\n**Discontinued:**\n\n" + "\n".join(
                 f"- {n}" + (f" (replaced by {r})" if r else "") +
                 (f": kept, {DISCONTINUED_OK[n]}" if n in DISCONTINUED_OK else "")
                 for n, r in disc) + "\n")
-            keys += [f"discontinued:{n}" for n, _ in disc if n not in DISCONTINUED_OK]
     except Exception as e:
         md.append(f"## Dart packages\n\nCheck failed: {e}\n")
 
@@ -340,7 +337,6 @@ def main():
         rows = android_section()
         md.append("## Android\n")
         md.append(table(["Library or tool", "Used", "Newest stable"], rows) or "All current.\n")
-        keys += [f"android:{n}:{l}" for n, _, l in rows]
     except Exception as e:
         md.append(f"## Android\n\nCheck failed: {e}\n")
 
@@ -348,7 +344,6 @@ def main():
         rows = actions_section()
         md.append("## GitHub Actions\n")
         md.append(table(["Action", "Used", "Newest"], rows) or "All on their newest major.\n")
-        keys += [f"action:{n}:{vkey(l)[0]}" for n, _, l in rows]
     except Exception as e:
         md.append(f"## GitHub Actions\n\nCheck failed: {e}\n")
 
@@ -359,14 +354,12 @@ def main():
                   "against. Removed routes matter only if Fathom calls them; the route tests below say.\n")
         md.append(table(["Server", "Spec version", "Added", "Removed", "Removed routes"], rows)
                   or "No changes.\n")
-        keys += [f"api:{r[0]}:{r[1]}:{r[2]}:{r[3]}" for r in rows]
     except Exception as e:
         md.append(f"## Server APIs\n\nCheck failed: {e}\n")
 
     if HOLDS:
         md.append("## Held on purpose\n\n" + "\n".join(f"- **{k}**: {v}" for k, v in HOLDS.items()) + "\n")
 
-    md.append(f"\n<!-- keys: {json.dumps(sorted(set(keys)))} -->\n")
     text = "\n".join(m for m in md if m)
     if args.out == "-":
         sys.stdout.write(text)
