@@ -43,7 +43,7 @@ Fathom needs 64-bit Windows 10 or 11. Two options, same build either way:
 - **`Fathom-Setup-x64.exe`**: a real installer with a Start Menu entry and uninstaller. Installs per-user (no admin prompt), so it stays fully compatible with Fathom's own in-app updater.
 - **`Fathom-windows-x64.zip`**: extract it and run `fathom.exe` from the `Fathom` folder, no install step at all. Keep that folder somewhere you can write to (not Program Files), so in-app updates can replace it.
 
-Windows will likely warn that the app is from an unrecognized publisher the first time (it is not code-signed); choose "More info" then "Run anyway."
+Windows will likely warn that the app is from an unrecognized publisher the first time (it is not code-signed yet); choose "More info" then "Run anyway." See the [Code Signing Policy](code-signing.md).
 
 ## Nix
 
