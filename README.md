@@ -120,6 +120,7 @@ Start translating at [hosted.weblate.org/projects/fathom/](https://hosted.weblat
 - See [ROADMAP.md](ROADMAP.md) for what's next.
 - [CHANGELOG.md](CHANGELOG.md) tracks per-release changes.
 - [ARCHITECTURE.md](ARCHITECTURE.md) is a tour of the codebase; building from source, the tests, and the translation workflow are in the [contributing guide](https://traceapps.github.io/fathom/contributing/).
+- [Code Signing Policy](https://traceapps.github.io/fathom/code-signing/): how the Windows files get signed, and what Fathom contacts.
 - Licensed under the [GNU Affero General Public License v3.0](LICENSE). SponsorBlock data, when enabled, comes from the [SponsorBlock](https://sponsor.ajay.app) API under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
 ## Support
