@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath's artifact configuration for Fathom. This is the copy to read and
+     review; the one in use is pasted into the project at app.signpath.io. Each
+     request holds one file: the app, or the installer. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set>
+      <include path="fathom.exe" min-matches="0" product-name="fathom" product-version="${version}" />
+      <include path="Fathom-Setup-x64.exe" min-matches="0" product-name="fathom" product-version="${version}" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

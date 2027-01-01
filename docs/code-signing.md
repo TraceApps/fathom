@@ -1,9 +1,10 @@
 # Code Signing Policy
 
-**Where it stands:** Fathom is applying to the SignPath Foundation, which signs
-open source programs for free. Until it's accepted, the Windows files aren't
-signed, and [Windows warns about them](install.md#windows). This page is the
-policy signed files will follow, and will say when the first ones are out.
+**Where it stands:** The SignPath Foundation, which signs open source programs
+for free, has accepted Fathom. Signing is being set up. Until the first signed
+release is out, the Windows files aren't signed, and [Windows warns about
+them](install.md#windows). This page is the policy signed files will follow, and
+will say when the first ones are out.
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/),
 certificate by [SignPath Foundation](https://signpath.org/).

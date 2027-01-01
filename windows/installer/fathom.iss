@@ -9,6 +9,12 @@
   #define AppVersion "0.0.0-dev"
 #endif
 
+; The product version fathom.exe carries (with its build number), so both
+; signed files say the same.
+#ifndef FileVersion
+  #define FileVersion AppVersion
+#endif
+
 #define AppName "Fathom"
 #define AppPublisher "TraceApps"
 #define AppExeName "fathom.exe"
@@ -21,6 +27,11 @@ AppId={{CA3985E6-779D-4BF1-BB84-96295317CF4D}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
+; SignPath signs only files that name the product exactly as fathom.exe does
+; (windows/runner/Runner.rc). Don't change it there to match: it's part of the
+; path to people's settings.
+VersionInfoProductName=fathom
+VersionInfoProductTextVersion={#FileVersion}
 AppPublisherURL=https://github.com/TraceApps/fathom
 AppSupportURL=https://github.com/TraceApps/fathom/issues
 ; Per-user (LocalAppData), not Program Files, and no admin prompt: Fathom's

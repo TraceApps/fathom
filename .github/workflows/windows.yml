@@ -19,7 +19,13 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write # attach the zip to the release on a tag
+      actions: read # SignPath reads this run to check where the files came from
     env:
+      # Which SignPath policy signs this build; empty means it isn't signed.
+      # A release gets the real certificate, and only once SignPath has issued it
+      # (the SIGNPATH_RELEASE_SIGNING variable). A manual run gets the test
+      # certificate, which no computer trusts, so it never reaches a release.
+      SIGN_POLICY: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && (github.ref_type != 'tag' && 'test-signing' || vars.SIGNPATH_RELEASE_SIGNING == 'true' && 'release-signing') || '' }}
       # smtc_windows builds a Rust DLL via cargokit at compile time. cargokit's
       # symlink resolver fails when the pub cache lives under %AppData%
       # ("Get-Item : Could not find item C:\Users\...\AppData"), which silently
@@ -225,6 +231,49 @@ jobs:
           "@
           Get-Item "$out\libmpv-2.dll" | Format-Table Name, Length
 
+      # SignPath checks that everything signed in a build has the same product
+      # version, so the installer takes the one the app was built with.
+      - name: Read the app's version
+        shell: pwsh
+        run: |
+          $v = (Get-Item build\windows\x64\runner\Release\fathom.exe).VersionInfo.ProductVersion.Trim()
+          if (-not $v) { throw "fathom.exe has no product version" }
+          Add-Content -Path $env:GITHUB_ENV -Value "FILE_VERSION=$v"
+          Write-Host "Version $v, signing policy '$env:SIGN_POLICY'"
+
+      # Only Fathom's own program is signed: bundled libraries and ffmpeg belong
+      # to other projects (docs/code-signing.md). The app is signed before it's
+      # packed, so the zip and the installer both carry the signed copy. On a
+      # release each request waits up to two hours to be approved by hand.
+      - name: Upload the app for signing
+        if: env.SIGN_POLICY != ''
+        id: unsigned-app
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app
+          path: build\windows\x64\runner\Release\fathom.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Sign the app
+        if: env.SIGN_POLICY != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: fathom
+          signing-policy-slug: ${{ env.SIGN_POLICY }}
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          output-artifact-directory: signed
+          wait-for-completion-timeout-in-seconds: 7200
+          parameters: |
+            version: ${{ toJSON(env.FILE_VERSION) }}
+
+      - name: Check the signed app
+        if: env.SIGN_POLICY != ''
+        shell: pwsh
+        run: windows\check-signature.ps1 signed\fathom.exe build\windows\x64\runner\Release\fathom.exe
+
       - name: Upload Windows build
         uses: actions/upload-artifact@v7
         with:
@@ -250,17 +299,52 @@ jobs:
       # per-user so it stays fully compatible with that same updater, which
       # overwrites its own install folder with no elevation (see fathom.iss).
       - name: Install Inno Setup
-        if: github.ref_type == 'tag'
         run: choco install innosetup --no-progress -y
 
       - name: Build Windows installer
-        if: github.ref_type == 'tag'
         shell: pwsh
         run: |
           $v = $env:APP_VERSION
           if ([string]::IsNullOrEmpty($v)) { $v = '0.0.0-dev' }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" windows\installer\fathom.iss
-          Copy-Item windows\installer\Output\Fathom-Setup-x64.exe Fathom-Setup-x64.exe
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" "/DFileVersion=$env:FILE_VERSION" windows\installer\fathom.iss
+          if ($LASTEXITCODE -ne 0) { throw "the installer failed to build" }
+
+      - name: Upload the installer for signing
+        if: env.SIGN_POLICY != ''
+        id: unsigned-installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer
+          path: windows\installer\Output\Fathom-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Sign the installer
+        if: env.SIGN_POLICY != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: fathom
+          signing-policy-slug: ${{ env.SIGN_POLICY }}
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          output-artifact-directory: signed
+          wait-for-completion-timeout-in-seconds: 7200
+          parameters: |
+            version: ${{ toJSON(env.FILE_VERSION) }}
+
+      - name: Check the signed installer
+        if: env.SIGN_POLICY != ''
+        shell: pwsh
+        run: windows\check-signature.ps1 signed\Fathom-Setup-x64.exe windows\installer\Output\Fathom-Setup-x64.exe
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: Fathom-windows-installer
+          path: windows\installer\Output\Fathom-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Attach to release
         if: github.ref_type == 'tag'
@@ -268,7 +352,7 @@ jobs:
         with:
           files: |
             Fathom-windows-x64.zip
-            Fathom-Setup-x64.exe
+            windows/installer/Output/Fathom-Setup-x64.exe
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
 
@@ -283,6 +367,6 @@ jobs:
           name: Dev Build (latest)
           files: |
             Fathom-windows-x64.zip
-            Fathom-Setup-x64.exe
+            windows/installer/Output/Fathom-Setup-x64.exe
           prerelease: true
           make_latest: false
