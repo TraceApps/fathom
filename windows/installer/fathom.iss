@@ -32,6 +32,8 @@ AppPublisher={#AppPublisher}
 ; path to people's settings.
 VersionInfoProductName=fathom
 VersionInfoProductTextVersion={#FileVersion}
+; Without a file version, SignPath reads every other detail as empty.
+VersionInfoVersion={#GetVersionNumbersString(ReleaseDir + "\" + AppExeName)}
 AppPublisherURL=https://github.com/TraceApps/fathom
 AppSupportURL=https://github.com/TraceApps/fathom/issues
 ; Per-user (LocalAppData), not Program Files, and no admin prompt: Fathom's

@@ -308,6 +308,7 @@ jobs:
           if ([string]::IsNullOrEmpty($v)) { $v = '0.0.0-dev' }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" "/DFileVersion=$env:FILE_VERSION" windows\installer\fathom.iss
           if ($LASTEXITCODE -ne 0) { throw "the installer failed to build" }
+          windows\installer\trim-version-info.ps1 windows\installer\Output\Fathom-Setup-x64.exe
 
       - name: Upload the installer for signing
         if: env.SIGN_POLICY != ''
@@ -337,6 +338,19 @@ jobs:
         if: env.SIGN_POLICY != ''
         shell: pwsh
         run: windows\check-signature.ps1 signed\Fathom-Setup-x64.exe windows\installer\Output\Fathom-Setup-x64.exe
+
+      # The installer is edited and signed after it's built, so make sure it
+      # still installs, and installs the same fathom.exe the zip carries.
+      - name: Try the installer
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\fathom-install"
+          $p = Start-Process windows\installer\Output\Fathom-Setup-x64.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$dir" -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw "the installer didn't finish" }
+          if ($p.ExitCode -ne 0) { throw "the installer failed with exit code $($p.ExitCode)" }
+          $built = (Get-FileHash build\windows\x64\runner\Release\fathom.exe).Hash
+          if ((Get-FileHash "$dir\fathom.exe").Hash -ne $built) { throw "the installed fathom.exe isn't the one that was built" }
+          Write-Host "Installed $((Get-ChildItem $dir -Recurse -File).Count) files"
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v7
