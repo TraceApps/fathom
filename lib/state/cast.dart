@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/diagnostics.dart' show redactUrl;
+
 /// A discovered Chromecast device.
 class CastDevice {
   final String id;
@@ -160,7 +162,7 @@ class CastController extends Notifier<CastState> {
     int position = 0,
   }) async {
     if (!_supported) return;
-    debugPrint('[cast] loadMedia type=$contentType url=$url');
+    debugPrint('[cast] loadMedia type=$contentType url=${redactUrl(url)}');
     await _methods.invokeMethod('loadMedia', {
       'url': url,
       'title': title,

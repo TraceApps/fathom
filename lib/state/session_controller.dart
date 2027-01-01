@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/jellyfin_client.dart';
 import '../data/accounts_store.dart';
 import '../models/session.dart';
 import 'providers.dart';
@@ -52,6 +53,11 @@ class SessionController extends AsyncNotifier<Session?> {
     );
     await _store.save(_accounts);
     state = AsyncData(_accounts.active);
+    // Forgetting the token here isn't enough: anything that saw it could keep
+    // using it. Tell the server to end it too (after the local sign-out, so a
+    // slow or unreachable server never holds that up).
+    // Only at the address in use, which was checked to be this server.
+    await ref.read(jellyfinClientProvider).logout(session.baseUrl, session.accessToken);
   }
 
   /// Replace the active session in the account list, preserving its identity

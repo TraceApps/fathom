@@ -142,6 +142,25 @@ extension JellyfinAuthApi on JellyfinClient {
     }
   }
 
+/// Ends this sign-in on the server, so its token stops working everywhere.
+  /// Best effort: an unreachable server can't be told, and signing out on
+  /// this device goes ahead either way.
+  Future<bool> logout(String baseUrl, String token) async {
+    try {
+      await _dio.post(
+        '$baseUrl/Sessions/Logout',
+        options: Options(
+          headers: {'Authorization': authHeader(token: token)},
+          sendTimeout: const Duration(seconds: 4),
+          receiveTimeout: const Duration(seconds: 4),
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
 /// Whether the server has Quick Connect turned on.
   Future<bool> quickConnectEnabled(String baseUrl) async {
     try {
